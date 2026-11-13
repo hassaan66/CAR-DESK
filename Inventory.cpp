@@ -1,6 +1,6 @@
 #include <iostream>
 #include <string>
-#include <array>
+#include <iomanip>
 using namespace std;
 
 int carCount=0;
@@ -19,9 +19,13 @@ struct Car{
     string dateSold;
 }; 
 Car cars[100];
-void addCar()
+// Function for adding a car.
+void addCar() 
 {   bool reg;
+    cin.ignore();
+
     do{
+     reg=true;
     cout<<"Enter the registration number.\n";
     getline(cin,cars[carCount].registration_no);
         
@@ -33,17 +37,29 @@ void addCar()
             reg=false;
             break;
            }
-           else{
-            carCount=+1;
-           }
+    
         }
       } while(reg==false);
 
-      cout<<"Enter the company name.\n";
+      cout<<"Enter the company name:\n";
       getline(cin,cars[carCount].company);
-      cout<<"Enter the name of car.\n";
+      cout<<"Enter the name of car:\n";
       getline(cin,cars[carCount].name);
-    
+      cout<<"Enter the model(Year) of the car:\n";
+      cin>>cars[carCount].model;
+      cin.ignore();
+      cout<<"Enter the colour of the car:\n";
+      getline(cin,cars[carCount].colour);
+      cout<<"Enter today's date.(Format: DD-MM-YYYY)\n";
+      getline(cin,cars[carCount].dateAdded);
+      cout<<"Enter the mileage in km(Enter 0 if new car is added):\n";
+      cin>>cars[carCount].mileage;
+      cout<<"Enter the purchasing cost:\n";
+      cin>>cars[carCount].purchaseCost;
+      cout<<"Purchase cost is: "<<fixed<<setprecision(0);
+      cout<<cars[carCount].purchaseCost<<" Rupees";
+
+      carCount++;
 } 
 int main()
 {   int x;
@@ -52,5 +68,3 @@ int main()
     if(x==1)
     addCar();
 }
-
-
