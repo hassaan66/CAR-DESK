@@ -1,5 +1,6 @@
 #include <iostream>
 #include <string>
+#include <sstream>
 #include <iomanip>
 #include <fstream>
 
@@ -68,20 +69,40 @@ void addCar()
 
 void saveCar()
 {
-  ofstream out("cars.txt"); // keeps old data, adds at the end
-  for(int i=0;i<carCount;i++)
-  {         
-  out << cars[i].registration_no << "|" << cars[i].company << "|"
-      << cars[i].name << "|" << cars[i].model << "|"
-      << cars[i].colour << "|" << cars[i].dateAdded << "|"
-      << cars[i].mileage << "|" << cars[i].purchaseCost << "\n";
+  ofstream out("cars.csv"); // keeps old data, adds at the end
+  for (int i = 0; i < carCount; i++)
+  {
+    out << cars[i].registration_no << "," << cars[i].company << ","
+        << cars[i].name << "," << cars[i].model << ","
+        << cars[i].colour << "," << cars[i].mileage << ","
+        << cars[i].dateAdded << "," << cars[i].purchaseCost << "\n";
+  }
 }
+void loadCars()
+{
+  ifstream in("cars.csv");
+  string line, temp;
+  carCount = 0;
+  while (carCount < 100 && getline(in, line))
+  {
+    stringstream ss(line);
+    getline(ss, cars[carCount].registration_no, ',');
+    getline(ss, cars[carCount].company, ',');
+    getline(ss, cars[carCount].name, ',');
+    getline(ss, temp, ',');   cars[carCount].model = stod(temp);
+    getline(ss, cars[carCount].colour, ',');
+    getline(ss, temp, ',');   cars[carCount].mileage = stoi(temp);
+    getline(ss, cars[carCount].dateAdded, ',');
+    getline(ss, temp, ',');   cars[carCount].purchaseCost = stod(temp);
+    carCount++;
+  }
 }
 int main()
 {
+  loadCars();
   int x;
   cout << "\nWrite 1 to add a car\n";
-    cin >> x;
+  cin >> x;
   do
   {
     if (x == 1)
@@ -89,10 +110,9 @@ int main()
       addCar();
       saveCar();
     }
-    cout << "\nEnter 1 to again add else enter 2 to exit addCar function.\n";
+    cout << "\nEnter 1 to again add or enter 2 to exit addCar function.\n";
     cin >> x;
     if (x == 2)
       break;
   } while (x == 1);
 }
-
