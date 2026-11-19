@@ -62,7 +62,7 @@ void addCar()
   cout << "Enter the purchasing cost:\n";
   cin >> cars[carCount].purchaseCost;
   cout << "Purchase cost is: " << fixed << setprecision(0);
-  cout << cars[carCount].purchaseCost << " Rupees";
+  cout << cars[carCount].purchaseCost << " Rupees\n";
 
   carCount++;
 }
@@ -89,9 +89,9 @@ void loadCars()
     getline(ss, cars[carCount].registration_no, ',');
     getline(ss, cars[carCount].company, ',');
     getline(ss, cars[carCount].name, ',');
-    getline(ss, temp, ',');   cars[carCount].model = stod(temp);
+    getline(ss, temp, ',');   cars[carCount].model = stoi(temp);
     getline(ss, cars[carCount].colour, ',');
-    getline(ss, temp, ',');   cars[carCount].mileage = stoi(temp);
+    getline(ss, temp, ',');   cars[carCount].mileage = stod(temp);
     getline(ss, cars[carCount].dateAdded, ',');
     getline(ss, temp, ',');   cars[carCount].purchaseCost = stod(temp);
     carCount++;
@@ -110,7 +110,7 @@ int main()
       addCar();
       saveCar();
     }
-    cout << "\nEnter 1 to again add or enter 2 to exit addCar function.\n";
+    cout << "Enter 1 to again add or enter 2 to exit addCar function.\n";
     cin >> x;
     if (x == 2)
       break;
