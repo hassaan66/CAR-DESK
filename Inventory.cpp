@@ -1,6 +1,7 @@
 #include <iostream>
 #include <string>
 #include <iomanip>
+#include <algorithm>
 using namespace std;
 
 const int MAX_CARS = 100;
@@ -40,34 +41,39 @@ int main()
 // The actions below just do their job and return here.
 void mainMenu()
 {
-  int choice;
+  string choice;
   do
   {
     cout << "\n=============MAIN MENU=============\n";
     cout << "1) Add Car\n2) View Stock\n3) View Cars Info\n4) Exit\n";
     cout << "===================================\n";
     cout << "Enter your Choice(1-4): ";
-    cin >> choice;                 // TODO: validate
-    cin.ignore(1000, '\n');        // removes the leftover newline from the buffer
-
-    switch (choice)
+    getline(cin,choice);         
+    choice.erase(remove(choice.begin(),choice.end(),' '), choice.end());
+    
+    // cout << choice << endl;  testing if the spaces are removed or not
+    if (choice=="1")
     {
-    case 1:
       addCar();
-      break;
-    case 2:
+    }
+    else if (choice=="2")
+    {
       displayStock();
-      break;
-    case 3:
+    }
+    else if (choice=="3")
+    {
       displayCarsData();
-      break;
-    case 4:
+    }
+    else if (choice=="4")
+    {
       cout << "Goodbye!\n";
       break;
-    default:
+    }
+    else
+    {
       cout << "Wrong Choice! Try Again...\n";
     }
-  } while (choice != 4);
+  } while (choice != "4");
 }
 
 void addCar()
