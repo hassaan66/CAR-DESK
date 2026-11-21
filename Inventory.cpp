@@ -35,6 +35,7 @@ void displayStock();
 void displayCarsData();
 void saveCar();
 void loadCars();
+//sold validator... will be used later
 bool isSold(const Car &car);
 
 // Cleaning helpers
