@@ -2,6 +2,7 @@
 #include <string>
 #include <iomanip>
 #include <algorithm>
+#include <cctype>
 using namespace std;
 
 const int MAX_CARS = 100;
@@ -30,6 +31,28 @@ void addCar();
 void displayStock();
 void displayCarsData();
 bool isSold(const Car& car);
+
+// Cleaning helpers
+string trimText(string text);
+string removeSpaces(string text);
+string toUpperText(string text);
+
+// Validators: they only answer true or false, and print nothing
+bool isNotEmpty(const string& text);
+bool isWholeNumberInRange(const string& text, int minValue, int maxValue);
+bool isPositiveNumber(const string& text, double maxValue);
+bool isLeapYear(int year);
+int daysInMonth(int year, int month);
+bool isValidDate(const string& text);
+bool isRegistrationUnique(const string& registration, const Car list[], int total, int ignoreCarId);
+
+// Read functions: ask, check, and ask again until the answer is accepted
+string readRequiredText(const string& prompt, const string& errorMessage);
+string readRegistration(int ignoreCarId);
+int readWholeNumber(const string& prompt, const string& errorMessage, int minValue, int maxValue);
+double readPrice(const string& prompt, const string& errorMessage);
+string readDate(const string& prompt);
+string readCondition();
 
 int main()
 {
@@ -89,39 +112,29 @@ void addCar()
   
   Car newCar;
 
-  cout << "Enter the registration number:\n";
-  getline(cin, newCar.registration_no);  
+  newCar.registration_no = readRegistration(-1);   // -1 means "no car to ignore"
 
-  cout << "Enter the company name:\n";
-  getline(cin, newCar.company);                  
+  newCar.company = readRequiredText("Enter the company name:\n", "Company name cannot be empty.\n");
 
-  cout << "Enter the name of the car:\n";
-  getline(cin, newCar.name);                     
+  newCar.name = readRequiredText("Enter the name of the car:\n", "Car name cannot be empty.\n");
 
-  cout << "Enter the model (year) of the car:\n";
-  cin >> newCar.model;                           
-  cin.ignore(1000, '\n');
+  newCar.model = readWholeNumber("Enter the model (year) of the car:\n",
+                                 "Model year must be a whole number from 1990 to 2027.\n", 1990, 2027);
 
-  cout << "Enter the colour of the car:\n";
-  getline(cin, newCar.colour);                   
+  newCar.colour = readRequiredText("Enter the colour of the car:\n", "Colour cannot be empty.\n");
 
-  cout << "Enter the condition of the car (New/Used):\n";
-  getline(cin, newCar.condition);                
+  newCar.condition = readCondition();
 
-  cout << "Enter today's date (Format: YYYY-MM-DD):\n";
-  getline(cin, newCar.dateAdded);                
+  newCar.dateAdded = readDate("Enter today's date (Format: YYYY-MM-DD):\n");
 
-  cout << "Enter the mileage in km (Enter 0 if a new car is added):\n";
-  cin >> newCar.mileage;                         
-  cin.ignore(1000, '\n');
+  newCar.mileage = readWholeNumber("Enter the mileage in km (Enter 0 if a new car is added):\n",
+                                   "Mileage must be a whole number from 0 to 999999.\n", 0, 999999);
+  
+  newCar.purchaseCost = readPrice("Enter the purchasing cost:\n",
+                                  "Cost must be a number above 0 and up to 100000000 (for example 3200000 or 3200000.50).\n");
 
-  cout << "Enter the purchasing cost:\n";
-  cin >> newCar.purchaseCost;                    
-  cin.ignore(1000, '\n');
-
-  cout << "Enter the selling price:\n";
-  cin >> newCar.sellingPrice;                    
-  cin.ignore(1000, '\n');
+  newCar.sellingPrice = readPrice("Enter the selling price:\n",
+                                  "Price must be a number above 0 and up to 1000000000 (for example 3600000 or 3600000.50).\n");
 
 
   newCar.car_id = nextCarId; //sets the car Id
@@ -179,5 +192,246 @@ void displayCarsData()
     cout << "Selling Price: " << cars[i].sellingPrice << endl;
     cout << "Date Added: " << cars[i].dateAdded << endl;
     cout << "Status: " << (isSold(cars[i]) ? "Sold on " + cars[i].dateSold : "In stock") << endl;
+  }
+}
+
+
+// ===================== Cleaning helpers =====================
+
+// Removes spaces and tabs from the start and the end only
+string trimText(string text)
+{
+  size_t first = text.find_first_not_of(" \t");
+  if (first == string::npos)
+  {
+    return "";
+  }
+  return text.substr(first, text.find_last_not_of(" \t") - first + 1);
+}
+
+// Removes every space (used for numbers, dates and choices)
+string removeSpaces(string text)
+{
+  text.erase(remove(text.begin(), text.end(), ' '), text.end());
+  return text;
+}
+
+string toUpperText(string text)
+{
+  transform(text.begin(), text.end(), text.begin(), ::toupper);
+  return text;
+}
+
+// ========================= Validators =========================
+
+// True if the text has at least one character that is not a space
+bool isNotEmpty(const string& text)
+{
+  return text.find_first_not_of(" \t") != string::npos;
+}
+
+// True if the text is digits only and its value is between minValue and maxValue
+bool isWholeNumberInRange(const string& text, int minValue, int maxValue)
+{
+  if (text.empty() || text.find_first_not_of("0123456789") != string::npos)
+  {
+    return false;
+  }
+  if (text.length() > 9)       // too long to be in range, and keeps stoi safe
+  {
+    return false;
+  }
+  int value = stoi(text);
+  return value >= minValue && value <= maxValue;
+}
+
+// True if the text is a number above 0 (one dot allowed) and not above maxValue
+bool isPositiveNumber(const string& text, double maxValue)
+{
+  if (text.empty() || text.length() > 12)
+  {
+    return false;
+  }
+  if (text.find_first_not_of("0123456789.") != string::npos)
+  {
+    return false;
+  }
+  if (text.find_first_of("0123456789") == string::npos)   // for example "."
+  {
+    return false;
+  }
+  if (count(text.begin(), text.end(), '.') > 1)
+  {
+    return false;
+  }
+  double value = stod(text);
+  return value > 0 && value <= maxValue;
+}
+
+bool isLeapYear(int year)
+{
+  return (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+}
+
+int daysInMonth(int year, int month)
+{
+  if (month == 2)
+  {
+    return isLeapYear(year) ? 29 : 28;
+  }
+  if (month == 4 || month == 6 || month == 9 || month == 11)
+  {
+    return 30;
+  }
+  return 31;
+}
+
+// True if the text is a real date in the form YYYY-MM-DD (year 2000 to 2100)
+bool isValidDate(const string& text)
+{
+  if (text.length() != 10 || text[4] != '-' || text[7] != '-')
+  {
+    return false;
+  }
+  string digits = text.substr(0, 4) + text.substr(5, 2) + text.substr(8, 2);
+  if (digits.find_first_not_of("0123456789") != string::npos)
+  {
+    return false;
+  }
+  int year = stoi(text.substr(0, 4));
+  int month = stoi(text.substr(5, 2));
+  int day = stoi(text.substr(8, 2));
+  if (year < 2000 || year > 2100)
+  {
+    return false;
+  }
+  if (month < 1 || month > 12)
+  {
+    return false;
+  }
+  return day >= 1 && day <= daysInMonth(year, month);
+}
+
+// True if no other car has this registration (capital letters do not matter).
+// ignoreCarId lets a car keep its own registration when it is edited later.
+bool isRegistrationUnique(const string& registration, const Car list[], int total, int ignoreCarId)
+{
+  string upperRegistration = toUpperText(registration);
+  for (int i = 0; i < total; i++)
+  {
+    if (list[i].car_id != ignoreCarId && toUpperText(list[i].registration_no) == upperRegistration)
+    {
+      return false;
+    }
+  }
+  return true;
+}
+
+// ======================= Read functions =======================
+
+string readRequiredText(const string& prompt, const string& errorMessage)
+{
+  string input;
+  while (true)
+  {
+    cout << prompt;
+    getline(cin, input);
+    input = trimText(input);
+    if (isNotEmpty(input))
+    {
+      return input;
+    }
+    cout << errorMessage;
+  }
+}
+
+string readRegistration(int ignoreCarId)
+{
+  string input;
+  while (true)
+  {
+    cout << "Enter the registration number:\n";
+    getline(cin, input);
+    input = trimText(input);
+    if (!isNotEmpty(input))
+    {
+      cout << "Registration number cannot be empty.\n";
+    }
+    else if (!isRegistrationUnique(input, cars, carCount, ignoreCarId))
+    {
+      cout << "This registration number already exists.\n";
+    }
+    else
+    {
+      return input;
+    }
+  }
+}
+
+int readWholeNumber(const string& prompt, const string& errorMessage, int minValue, int maxValue)
+{
+  string input;
+  while (true)
+  {
+    cout << prompt;
+    getline(cin, input);
+    input = removeSpaces(input);
+    if (isWholeNumberInRange(input, minValue, maxValue))
+    {
+      return stoi(input);
+    }
+    cout << errorMessage;
+  }
+}
+
+double readPrice(const string& prompt, const string& errorMessage)
+{
+  string input;
+  while (true)
+  {
+    cout << prompt;
+    getline(cin, input);
+    input = removeSpaces(input);
+    if (isPositiveNumber(input, 1000000000))
+    {
+      return stod(input); //coverts the string into double
+    }
+    cout << errorMessage;
+  }
+}
+
+string readDate(const string& prompt)
+{
+  string input;
+  while (true)
+  {
+    cout << prompt;
+    getline(cin, input);
+    input = removeSpaces(input);
+    if (isValidDate(input))
+    {
+      return input;
+    }
+    cout << "Date must be a real date in the form YYYY-MM-DD, year 2000 to 2100 (for example 2026-11-21).\n";
+  }
+}
+
+string readCondition()
+{
+  string input;
+  while (true)
+  {
+    cout << "Enter the condition of the car (New/Used):\n";
+    getline(cin, input);
+    input = toUpperText(removeSpaces(input));
+    if (input == "NEW")
+    {
+      return "New";
+    }
+    if (input == "USED")
+    {
+      return "Used";
+    }
+    cout << "Condition must be New or Used.\n";
   }
 }
