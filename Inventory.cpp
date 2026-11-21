@@ -126,9 +126,14 @@ void addCar()
   newCar.condition = readCondition();
 
   newCar.dateAdded = readDate("Enter today's date (Format: YYYY-MM-DD):\n");
-
-  newCar.mileage = readWholeNumber("Enter the mileage in km (Enter 0 if a new car is added):\n",
+  
+  if(newCar.condition=="Used"){
+    newCar.mileage = readWholeNumber("Enter the mileage in km:\n",
                                    "Mileage must be a whole number from 0 to 999999.\n", 0, 999999);
+  }
+  else{
+    newCar.mileage=0;
+  }
   
   newCar.purchaseCost = readPrice("Enter the purchasing cost:\n",
                                   "Cost must be a number above 0 and up to 100000000 (for example 3200000 or 3200000.50).\n");
