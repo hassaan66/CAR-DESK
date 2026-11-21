@@ -68,9 +68,9 @@ void addCar()
 }
 
 void saveCar()
-{
+{ 
   ofstream out("cars.csv"); // keeps old data, adds at the end
-  for (int i = 0; i < carCount; i++)
+   for (int i = 0; i < carCount; i++)
   {
     out << cars[i].registration_no << "," << cars[i].company << ","
         << cars[i].name << "," << cars[i].model << ","
