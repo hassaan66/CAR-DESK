@@ -211,13 +211,15 @@ void displayCarsData()
 
 void saveCar()
 {
-  ofstream out("cars.csv"); // keeps old data, adds at the end
+  ofstream out("cars.csv"); // rewrites the whole file from the array each time
+  out << fixed << setprecision(2); // without this, big prices are saved like 3.6e+06 and lose digits
   for (int i = 0; i < carCount; i++)
   {
     out << cars[i].car_id << "," << cars[i].registration_no << "," << cars[i].company << ","
         << cars[i].name << "," << cars[i].model << ","
         << cars[i].colour << "," << cars[i].mileage << ","
-        << cars[i].dateAdded << "," << cars[i].purchaseCost << "," << cars[i].sellingPrice << "\n";
+        << cars[i].dateAdded << "," << cars[i].purchaseCost << "," << cars[i].sellingPrice << ","
+        << cars[i].condition << "," << cars[i].dateSold << "\n";
   }
 }
 void loadCars()
@@ -225,11 +227,19 @@ void loadCars()
   ifstream in("cars.csv");
   string line, temp;
   carCount = 0;
-  while (carCount < 100 && getline(in, line))
+  while (carCount < MAX_CARS && getline(in, line))
   {
+    if (!line.empty() && line.back() == '\r')
+    {
+      line.pop_back(); // removes the extra character if the file came from another system
+    }
+    if (line.empty())
+    {
+      continue; // skips blank lines
+    }
     stringstream ss(line);
     getline(ss, temp, ',');
-    cars[carCount].car_id= stoi(temp);
+    cars[carCount].car_id = stoi(temp);
     getline(ss, cars[carCount].registration_no, ',');
     getline(ss, cars[carCount].company, ',');
     getline(ss, cars[carCount].name, ',');
@@ -237,12 +247,18 @@ void loadCars()
     cars[carCount].model = stoi(temp);
     getline(ss, cars[carCount].colour, ',');
     getline(ss, temp, ',');
-    cars[carCount].mileage = stod(temp);
+    cars[carCount].mileage = stoi(temp);
     getline(ss, cars[carCount].dateAdded, ',');
     getline(ss, temp, ',');
     cars[carCount].purchaseCost = stod(temp);
     getline(ss, temp, ',');
     cars[carCount].sellingPrice = stod(temp);
+    getline(ss, cars[carCount].condition, ',');
+    getline(ss, cars[carCount].dateSold, ',');
+    if (cars[carCount].car_id >= nextCarId)
+    {
+      nextCarId = cars[carCount].car_id + 1; // so a new car never reuses an old ID
+    }
     carCount++;
   }
 }
