@@ -8,6 +8,11 @@
                 "-fdiagnostics-color=always",
                 "-g",
                 "${file}",
+                "-x",
+                "c",
+                "${workspaceFolder}\\lib\\sqlite\\sqlite3.c",
+                "-x", 
+                "none",
                 "-o",
                 "${fileDirname}\\${fileBasenameNoExtension}.exe"
             ],

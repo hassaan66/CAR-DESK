@@ -67,4 +67,9 @@ vcpkg_installed/
 Testing/
 .cache/
 *.csv
-*.vscode
+*.vscode/
+
+# databse files
+*.db
+*.sqlite
+*.db-journal
