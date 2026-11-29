@@ -10,7 +10,7 @@ using namespace std;
 
 const int MAX_CARS = 100;
 
-sqlite3* db=nullptr; 
+sqlite3 *db = nullptr;
 
 struct Car
 {
@@ -36,18 +36,18 @@ void mainMenu();
 void addCar();
 void displayStock();
 void displayCarsData();
-// void saveCar();
-// void loadCars();
 
-//sold validator... will be used later
+// sold validator... will be used later
 bool isSold(const Car &car);
 
-//databseOpening function
+// databseOpening function
 bool openDatabase();
-//database closing function
+// database closing function
 void closeDatabase();
-//add cardata to DB
+// add cardata to DB
 bool saveCar(const Car &car); // decalred it bool so that to confirm if the car is saved into the Database or not
+// load car into the array from the database
+bool loadCar();
 
 // Cleaning helpers
 string trimText(string text);
@@ -70,13 +70,18 @@ int readWholeNumber(const string &prompt, const string &errorMessage, int minVal
 double readPrice(const string &prompt, const string &errorMessage);
 string readDate(const string &prompt);
 string readCondition();
+//for reading string fields from the database
+string readText(sqlite3_stmt *stmt, int index);
 
 int main()
-{ 
-  if(!openDatabase()){
-    return 1;             //tells the computer that an error has occured.
+{
+  if (!openDatabase())
+  {
+    return 1; // tells the computer that an error has occured.
   }
-  // loadCars();
+  if(!loadCar()){
+    return 1;
+  }
   mainMenu();
   closeDatabase();
   return 0;
@@ -100,7 +105,8 @@ void mainMenu()
     if (choice == "1")
     {
       addCar();
-      if(!saveCar(cars[carCount-1])){
+      if (!saveCar(cars[carCount - 1]))
+      {
         cout << "Could not save the car.\n";
         carCount--;
       }
@@ -226,60 +232,6 @@ void displayCarsData()
     cout << "Status: " << (isSold(cars[i]) ? "Sold on " + cars[i].dateSold : "In stock") << endl;
   }
 }
-
-// void saveCar()
-// {
-//   ofstream out("cars.csv"); // rewrites the whole file from the array each time
-//   out << fixed << setprecision(2); // without this, big prices are saved like 3.6e+06 and lose digits
-//   for (int i = 0; i < carCount; i++)
-//   {
-//     out << cars[i].car_id << "," << cars[i].registration_no << "," << cars[i].company << ","
-//         << cars[i].name << "," << cars[i].model << ","
-//         << cars[i].colour << "," << cars[i].mileage << ","
-//         << cars[i].dateAdded << "," << cars[i].purchaseCost << "," << cars[i].sellingPrice << ","
-//         << cars[i].condition << "," << cars[i].dateSold << "\n";
-//   }
-// }
-// void loadCars()
-// {
-//   ifstream in("cars.csv");
-//   string line, temp;
-//   carCount = 0;
-//   while (carCount < MAX_CARS && getline(in, line))
-//   {
-//     if (!line.empty() && line.back() == '\r')
-//     {
-//       line.pop_back(); // removes the extra character if the file came from another system
-//     }
-//     if (line.empty())
-//     {
-//       continue; // skips blank lines
-//     }
-//     stringstream ss(line);
-//     getline(ss, temp, ',');
-//     cars[carCount].car_id = stoi(temp);
-//     getline(ss, cars[carCount].registration_no, ',');
-//     getline(ss, cars[carCount].company, ',');
-//     getline(ss, cars[carCount].name, ',');
-//     getline(ss, temp, ',');
-//     cars[carCount].model = stoi(temp);
-//     getline(ss, cars[carCount].colour, ',');
-//     getline(ss, temp, ',');
-//     cars[carCount].mileage = stoi(temp);
-//     getline(ss, cars[carCount].dateAdded, ',');
-//     getline(ss, temp, ',');
-//     cars[carCount].purchaseCost = stod(temp);
-//     getline(ss, temp, ',');
-//     cars[carCount].sellingPrice = stod(temp);
-//     getline(ss, cars[carCount].condition, ',');
-//     getline(ss, cars[carCount].dateSold, ',');
-//     if (cars[carCount].car_id >= nextCarId)
-//     {
-//       nextCarId = cars[carCount].car_id + 1; // so a new car never reuses an old ID
-//     }
-//     carCount++;
-//   }
-// }
 
 // ===================== Cleaning helpers =====================
 
@@ -523,72 +475,126 @@ string readCondition()
 
 // ============= writing database logic =============
 
-bool openDatabase(){
-  int returnValue=sqlite3_open("data/showroom.db",&db); //opens a database named showroom if exists or creates a database named showroom and return a value that is assigned to the varuable "returnValue".
+bool openDatabase()
+{
+  int returnValue = sqlite3_open("data/showroom.db", &db); // opens a database named showroom if exists or creates a database named showroom and return a value that is assigned to the varuable "returnValue".
   // if error occurs loading database then this runs..
-  if(returnValue!=SQLITE_OK){
+  if (returnValue != SQLITE_OK)
+  {
     cout << "Unable to open the database: " << sqlite3_errmsg(db) << endl;
     closeDatabase();
     return false;
   }
-  returnValue=sqlite3_exec(db,"PRAGMA foreign_keys = ON;",0,0,nullptr);
-  string sqlQuery="CREATE TABLE IF NOT EXISTS Cars("
-  "car_id INTEGER PRIMARY KEY AUTOINCREMENT, "
-  "registration_no TEXT NOT NULL UNIQUE, "
-  "company TEXT NOT NULL, "
-  "name TEXT NOT NULL, "
-  "model INTEGER NOT NULL, "
-  "colour TEXT NOT NULL, "
-  "condition TEXT NOT NULL, "
-  "mileage INTEGER NOT NULL, "
-  "purchaseCost REAL NOT NULL, "
-  "sellingPrice REAL NOT NULL, "
-  "dateAdded TEXT NOT NULL, "
-  "dateSold TEXT NOT NULL DEFAULT ''"
-  ");";
-  char *errMsg=nullptr;
-  returnValue=sqlite3_exec(db,sqlQuery.c_str(),0,0,&errMsg);
-  if(returnValue!=SQLITE_OK){
-    cout << "Cannot create table:" << errMsg << endl;  
+  returnValue = sqlite3_exec(db, "PRAGMA foreign_keys = ON;", 0, 0, nullptr);
+  string sqlQuery = "CREATE TABLE IF NOT EXISTS Cars("
+                    "car_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                    "registration_no TEXT NOT NULL UNIQUE, "
+                    "company TEXT NOT NULL, "
+                    "name TEXT NOT NULL, "
+                    "model INTEGER NOT NULL, "
+                    "colour TEXT NOT NULL, "
+                    "condition TEXT NOT NULL, "
+                    "mileage INTEGER NOT NULL, "
+                    "purchaseCost REAL NOT NULL, "
+                    "sellingPrice REAL NOT NULL, "
+                    "dateAdded TEXT NOT NULL, "
+                    "dateSold TEXT NOT NULL DEFAULT ''"
+                    ");";
+  char *errMsg = nullptr;
+  returnValue = sqlite3_exec(db, sqlQuery.c_str(), 0, 0, &errMsg);
+  if (returnValue != SQLITE_OK)
+  {
+    cout << "Cannot create table:" << errMsg << endl;
     sqlite3_free(errMsg);
     return false;
   }
   return true;
 }
 
-//closing database function
-void closeDatabase(){
+// closing database function
+void closeDatabase()
+{
   sqlite3_close(db);
   db = nullptr;
 }
-bool saveCar(const Car &car){
-  sqlite3_stmt *stmt=nullptr;
+// saving a car into a database funtion
+bool saveCar(const Car &car)
+{
+  sqlite3_stmt *stmt = nullptr;
   int returnValue;
   const char *sql =
-  "INSERT INTO Cars (car_id, registration_no, company, name, model, colour, condition, "
-  "mileage, purchaseCost, sellingPrice, dateAdded, dateSold) "
-  "VALUES (?,?,?,?,?,?,?,?,?,?,?,?);";
+      "INSERT INTO Cars (car_id, registration_no, company, name, model, colour, condition, "
+      "mileage, purchaseCost, sellingPrice, dateAdded, dateSold) "
+      "VALUES (?,?,?,?,?,?,?,?,?,?,?,?);";
   returnValue = sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr);
-  if (returnValue != SQLITE_OK) { 
-  cout << sqlite3_errmsg(db) << endl; return false; 
+  if (returnValue != SQLITE_OK)
+  {
+    cout << sqlite3_errmsg(db) << endl;
+    return false;
   }
-  sqlite3_bind_text(stmt,2,car.registration_no.c_str(),-1,SQLITE_TRANSIENT);
-  sqlite3_bind_text(stmt,3,car.company.c_str(),-1,SQLITE_TRANSIENT);
-  sqlite3_bind_text(stmt,4,car.name.c_str(),-1,SQLITE_TRANSIENT);
-  sqlite3_bind_int(stmt,1,car.car_id);
-  sqlite3_bind_int(stmt,5,car.model);
-  sqlite3_bind_text(stmt,6,car.colour.c_str(),-1,SQLITE_TRANSIENT);
-  sqlite3_bind_text(stmt,7,car.condition.c_str(),-1,SQLITE_TRANSIENT);
-  sqlite3_bind_int(stmt,8,car.mileage);
-  sqlite3_bind_double(stmt,9,car.purchaseCost);
-  sqlite3_bind_double(stmt,10,car.sellingPrice);
-  sqlite3_bind_text(stmt,11,car.dateAdded.c_str(),-1,SQLITE_TRANSIENT);
-  sqlite3_bind_text(stmt,12,car.dateSold.c_str(),-1,SQLITE_TRANSIENT);
+  sqlite3_bind_text(stmt, 2, car.registration_no.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(stmt, 3, car.company.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(stmt, 4, car.name.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_int(stmt, 1, car.car_id);
+  sqlite3_bind_int(stmt, 5, car.model);
+  sqlite3_bind_text(stmt, 6, car.colour.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(stmt, 7, car.condition.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_int(stmt, 8, car.mileage);
+  sqlite3_bind_double(stmt, 9, car.purchaseCost);
+  sqlite3_bind_double(stmt, 10, car.sellingPrice);
+  sqlite3_bind_text(stmt, 11, car.dateAdded.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(stmt, 12, car.dateSold.c_str(), -1, SQLITE_TRANSIENT);
   returnValue = sqlite3_step(stmt);
   bool ok = (returnValue == SQLITE_DONE);
-  if (!ok){
-  cout << sqlite3_errmsg(db) << endl;
+  if (!ok)
+  {
+    cout << sqlite3_errmsg(db) << endl;
   }
   sqlite3_finalize(stmt);
   return ok;
+}
+
+bool loadCar()
+{
+  carCount = 0;
+  nextCarId = 1;
+  sqlite3_stmt *stmt = nullptr;
+  int returnValue;
+  const char *sql = "SELECT car_id, registration_no, company, name, model, colour, condition,"
+                    "mileage, purchaseCost, sellingPrice, dateAdded, dateSold FROM Cars ORDER BY car_id";
+  returnValue = sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr);
+  if (returnValue != SQLITE_OK)
+  {
+    cout << sqlite3_errmsg(db) << endl;
+    return false;
+  }
+  while (sqlite3_step(stmt) == SQLITE_ROW && carCount < MAX_CARS)
+  {
+    cars[carCount].car_id = sqlite3_column_int(stmt, 0);
+    cars[carCount].registration_no = readText(stmt, 1);
+    cars[carCount].company = readText(stmt, 2);
+    cars[carCount].name = readText(stmt, 3);
+    cars[carCount].model = sqlite3_column_int(stmt, 4);
+    cars[carCount].colour = readText(stmt, 5);
+    cars[carCount].condition = readText(stmt, 6);
+    cars[carCount].mileage = sqlite3_column_int(stmt, 7);
+    cars[carCount].purchaseCost = sqlite3_column_double(stmt, 8);
+    cars[carCount].sellingPrice = sqlite3_column_double(stmt, 9);
+    cars[carCount].dateAdded = readText(stmt, 10);
+    cars[carCount].dateSold = readText(stmt, 11);
+    if (cars[carCount].car_id >= nextCarId){
+      nextCarId = cars[carCount].car_id + 1;
+    }
+    carCount++;
+  }
+  returnValue = sqlite3_step(stmt);
+  sqlite3_finalize(stmt);
+  return true;
+}
+
+//read the string text for retriving the string data from the database
+string readText(sqlite3_stmt *stmt, int index)
+{
+  const unsigned char *text = sqlite3_column_text(stmt, index);
+  return text ? (const char *)text : "";
 }
