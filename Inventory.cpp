@@ -3,6 +3,8 @@
 #include <iomanip>
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
+#include <windows.h>
 #include "lib/sqlite/sqlite3.h"
 using namespace std;
 
@@ -34,6 +36,13 @@ void mainMenu();
 void addCar();
 void displayStock();
 void displayCarsData();
+void clearScreen() {
+#ifdef _WIN32
+    std::system("cls");
+#else
+    std::system("clear");
+#endif
+}
 
 // sold validator... will be used later
 bool isSold(const Car &car);
@@ -91,7 +100,7 @@ void mainMenu()
 {
   string choice;
   do
-  {
+  {  
     cout << "\n=============MAIN MENU=============\n";
     cout << "1) Add Car\n2) View Stock\n3) View Cars Info\n4) Exit\n";
     cout << "===================================\n";
@@ -181,6 +190,9 @@ void addCar()
   carCount++;
 
   cout << "Car added successfully! Car ID: " << newCar.car_id << "\n";
+  Sleep(5000);
+  clearScreen();
+
 }
 
 // A car counts as sold once it has a sold date
@@ -202,6 +214,8 @@ void displayStock()
   cout << "Total cars recorded: " << carCount << endl;
   cout << "Cars in stock: " << inStock << endl;
   cout << "Cars sold: " << carCount - inStock << endl;
+  Sleep(10000);
+  clearScreen();
 }
 
 void displayCarsData()
@@ -228,7 +242,9 @@ void displayCarsData()
     cout << "Selling Price: " << cars[i].sellingPrice << endl;
     cout << "Date Added: " << cars[i].dateAdded << endl;
     cout << "Status: " << (isSold(cars[i]) ? "Sold on " + cars[i].dateSold : "In stock") << endl;
+    Sleep(5000);
   }
+  
 }
 
 // ===================== Cleaning helpers =====================
@@ -351,10 +367,10 @@ bool isValidDate(const string &text)
 // ignoreCarId lets a car keep its own registration when it is edited later.
 bool isRegistrationUnique(const string &registration, const Car list[], int total, int ignoreCarId)
 {
-  string upperRegistration = toUpperText(registration);
+  string Registration = registration;
   for (int i = 0; i < total; i++)
   {
-    if (list[i].car_id != ignoreCarId && toUpperText(list[i].registration_no) == upperRegistration)
+    if (list[i].car_id != ignoreCarId && list[i].registration_no == Registration)
     {
       return false;
     }
@@ -372,6 +388,7 @@ string readRequiredText(const string &prompt, const string &errorMessage)
     cout << prompt;
     getline(cin, input);
     input = trimText(input);
+    input = toUpperText(input);
     if (isNotEmpty(input))
     {
       return input;
@@ -388,6 +405,7 @@ string readRegistration(int ignoreCarId)
     cout << "Enter the registration number:\n";
     getline(cin, input);
     input = trimText(input);
+    input = toUpperText(input);
     if (!isNotEmpty(input))
     {
       cout << "Registration number cannot be empty.\n";
