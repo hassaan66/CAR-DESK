@@ -121,9 +121,9 @@ void mainMenu()
   do
   {  
     cout << "\n=============MAIN MENU=============\n";
-    cout << "1) Add Car\n2) View Stock\n3) View Cars Info\n4) Exit\n";
+    cout << "1) Add Car\n2) View Stock\n3) View Cars Info\n4) Filter and Search\n5) Exit\n";
     cout << "===================================\n";
-    cout << "Enter your Choice(1-4): ";
+    cout << "Enter your Choice(1-5): ";
     getline(cin, choice);
     choice.erase(remove(choice.begin(), choice.end(), ' '), choice.end());
 
