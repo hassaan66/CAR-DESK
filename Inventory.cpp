@@ -8,7 +8,7 @@
 #include "lib/sqlite/sqlite3.h"
 using namespace std;
 
-const int MAX_CARS = 100;
+const int MAX_CARS = 5000;
 
 sqlite3 *db = nullptr;
 
@@ -28,6 +28,16 @@ struct Car
   string dateSold;  // empty while the car is unsold
 };
 
+struct searchCar
+{
+  int id = -1;
+  string Registration = "";
+  string company = "";
+  string name = "";
+  int model = -1;
+  string colour = "";
+};
+
 Car cars[MAX_CARS];
 int carCount = 0;
 int nextCarId = 1; // only ever goes up, so an ID is never reused
@@ -36,6 +46,7 @@ void mainMenu();
 void addCar();
 void displayStock();
 void displayCarsData();
+void Filter();
 void clearScreen() {
 #ifdef _WIN32
     std::system("cls");
@@ -55,6 +66,14 @@ void closeDatabase();
 bool saveCar(const Car &car); // decalred it bool so that to confirm if the car is saved into the Database or not
 // load car into the array from the database
 bool loadCar();
+//Searching and matching cars in invenytory.
+bool matchCar(int id,
+              const string &Registration,
+              const string &company,
+              const string &name,
+              int model,
+              const string &colour);
+
 
 // Cleaning helpers
 string trimText(string text);
@@ -126,7 +145,11 @@ void mainMenu()
     {
       displayCarsData();
     }
-    else if (choice == "4")
+    else if (choice =="4")
+    {
+      Filter();
+    }
+    else if (choice == "5")
     {
       cout << "Goodbye!\n";
       break;
@@ -214,7 +237,7 @@ void displayStock()
   cout << "Total cars recorded: " << carCount << endl;
   cout << "Cars in stock: " << inStock << endl;
   cout << "Cars sold: " << carCount - inStock << endl;
-  Sleep(10000);
+  Sleep(5000);
   clearScreen();
 }
 
@@ -243,6 +266,7 @@ void displayCarsData()
     cout << "Date Added: " << cars[i].dateAdded << endl;
     cout << "Status: " << (isSold(cars[i]) ? "Sold on " + cars[i].dateSold : "In stock") << endl;
     Sleep(5000);
+
   }
   
 }
@@ -548,10 +572,10 @@ bool saveCar(const Car &car)
     cout << sqlite3_errmsg(db) << endl;
     return false;
   }
+  sqlite3_bind_int(stmt, 1, car.car_id);
   sqlite3_bind_text(stmt, 2, car.registration_no.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_text(stmt, 3, car.company.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_text(stmt, 4, car.name.c_str(), -1, SQLITE_TRANSIENT);
-  sqlite3_bind_int(stmt, 1, car.car_id);
   sqlite3_bind_int(stmt, 5, car.model);
   sqlite3_bind_text(stmt, 6, car.colour.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_text(stmt, 7, car.condition.c_str(), -1, SQLITE_TRANSIENT);
@@ -615,3 +639,146 @@ string readText(sqlite3_stmt *stmt, int index)
   return text ? (const char *)text : "";
 }
 
+bool matchCarSingle(const Car &car,
+                    int id,
+                    const string &Registration,
+                    const string &company,
+                    const string &name,
+                    int model,
+                    const string &colour)
+{
+  if (id > 0 && car.car_id != id)
+    return false;
+  if (!Registration.empty() && car.registration_no != Registration)
+    return false;
+  if (!company.empty() && car.company != company)
+    return false;
+  if (!name.empty() && car.name != name)
+    return false;
+  if (model >= 1990 && car.model != model)
+    return false;
+  if (!colour.empty() && car.colour != colour)
+    return false;
+  return true;
+}
+
+void displaySingleCar(const Car &car)
+{
+  cout << fixed << setprecision(2);
+  cout << "\nCar ID: " << car.car_id << endl;
+  cout << "Registration Number: " << car.registration_no << endl;
+  cout << "Company: " << car.company << endl;
+  cout << "Car Name: " << car.name << endl;
+  cout << "Model: " << car.model << endl;
+  cout << "Colour: " << car.colour << endl;
+  cout << "Condition: " << car.condition << endl;
+  cout << "Mileage: " << car.mileage << " km" << endl;
+  cout << "Purchase Cost: " << car.purchaseCost << endl;
+  cout << "Selling Price: " << car.sellingPrice << endl;
+  cout << "Date Added: " << car.dateAdded << endl;
+  cout << "Status: " << (isSold(car) ? "Sold on " + car.dateSold : "In stock") << endl;
+}
+
+//Asking the details of car from user to search them in inventory.
+void Filter()
+{
+  searchCar target;
+  string line;
+
+  cout << "\nLeave any field blank and press Enter to skip it.\n";
+
+  cout << "Enter the car ID: ";
+  getline(cin, line);
+  line = removeSpaces(line);
+  if (isWholeNumberInRange(line, 1, 1000000000))
+  {
+    target.id = stoi(line);
+  }
+
+  cout << "Enter the registration number: ";
+  getline(cin, line);
+  target.Registration = toUpperText(trimText(line));
+
+  cout << "Enter the company of the car: ";
+  getline(cin, line);
+  target.company = toUpperText(trimText(line));
+
+  cout << "Enter the name of car: ";
+  getline(cin, line);
+  target.name = toUpperText(trimText(line));
+
+  cout << "Enter the model of the car: ";
+  getline(cin, line);
+  line = removeSpaces(line);
+  if (isWholeNumberInRange(line, 1990, 2027))
+  {
+    target.model = stoi(line);
+  }
+
+  cout << "Enter the colour of the car: ";
+  getline(cin, line);
+  target.colour = toUpperText(trimText(line));
+
+  if (matchCar(target.id, target.Registration, target.company, target.name, target.model, target.colour))
+  {
+    int matches = 0;
+    for (int i = 0; i < carCount; i++)
+    {
+      if (matchCarSingle(cars[i], target.id, target.Registration, target.company, target.name, target.model, target.colour))
+      {
+        matches++;
+        cout << "Car found -> Car ID: " << cars[i].car_id << endl;
+      }
+    }
+
+    cout << "Do you want to see details of a found car? (y/n): ";
+    getline(cin, line);
+    line = toUpperText(trimText(line));
+    if (line == "Y" || line == "YES")
+    {
+      cout << "Enter the Car ID to display details: ";
+      getline(cin, line);
+      line = removeSpaces(line);
+      if (isWholeNumberInRange(line, 1, 1000000000))
+      {
+        int selectedId = stoi(line);
+        bool shown = false;
+        for (int i = 0; i < carCount; i++)
+        {
+          if (cars[i].car_id == selectedId &&
+              matchCarSingle(cars[i], target.id, target.Registration, target.company, target.name, target.model, target.colour))
+          {
+            displaySingleCar(cars[i]);
+            shown = true;
+            break;
+          }
+        }
+        if (!shown)
+        {
+          cout << "Car ID not in matched results.\n";
+        }
+      }
+    }
+  }
+  else
+  {
+    cout << "No matching car found.\n";
+  }
+}
+
+bool matchCar(int id,
+              const string &Registration,
+              const string &company,
+              const string &name,
+              int model,
+              const string &colour)
+{
+  for (int i = 0; i < carCount; i++)
+  {
+    if (matchCarSingle(cars[i], id, Registration, company, name, model, colour))
+    {
+      return true;
+    }
+  }
+  return false;
+}
