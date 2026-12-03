@@ -100,7 +100,7 @@ string readCondition();
 string readText(sqlite3_stmt *stmt, int index);
 
 int main()
-{
+{ clearScreen();
   if (!openDatabase())
   {
     return 1; // tells the computer that an error has occured.
@@ -121,9 +121,9 @@ void mainMenu()
   do
   {  
     cout << "\n=============MAIN MENU=============\n";
-    cout << "1) Add Car\n2) View Stock\n3) View Cars Info\n4) Filter and Search\n5) Exit\n";
+    cout << "1) Add Car\n2) View Stock\n3) Filter and Search\n4) Exit\n";
     cout << "===================================\n";
-    cout << "Enter your Choice(1-5): ";
+    cout << "Enter your Choice(1-4): ";
     getline(cin, choice);
     choice.erase(remove(choice.begin(), choice.end(), ' '), choice.end());
 
@@ -141,15 +141,11 @@ void mainMenu()
     {
       displayStock();
     }
-    else if (choice == "3")
-    {
-      displayCarsData();
-    }
-    else if (choice =="4")
+    else if (choice =="3")
     {
       Filter();
     }
-    else if (choice == "5")
+    else if (choice == "4")
     {
       cout << "Goodbye!\n";
       break;
@@ -239,36 +235,6 @@ void displayStock()
   cout << "Cars sold: " << carCount - inStock << endl;
   Sleep(5000);
   clearScreen();
-}
-
-void displayCarsData()
-{
-  if (carCount == 0)
-  {
-    cout << "Nothing to show... Please add cars!" << endl;
-    return;
-  }
-
-  cout << fixed << setprecision(2);
-  for (int i = 0; i < carCount; i++)
-  {
-    cout << "\nCar " << i + 1 << " Info:" << endl;
-    cout << "Car ID: " << cars[i].car_id << endl;
-    cout << "Registration Number: " << cars[i].registration_no << endl;
-    cout << "Company: " << cars[i].company << endl;
-    cout << "Car Name: " << cars[i].name << endl;
-    cout << "Model: " << cars[i].model << endl;
-    cout << "Colour: " << cars[i].colour << endl;
-    cout << "Condition: " << cars[i].condition << endl;
-    cout << "Mileage: " << cars[i].mileage << " km" << endl;
-    cout << "Purchase Cost: " << cars[i].purchaseCost << endl;
-    cout << "Selling Price: " << cars[i].sellingPrice << endl;
-    cout << "Date Added: " << cars[i].dateAdded << endl;
-    cout << "Status: " << (isSold(cars[i]) ? "Sold on " + cars[i].dateSold : "In stock") << endl;
-    Sleep(5000);
-
-  }
-  
 }
 
 // ===================== Cleaning helpers =====================
@@ -639,6 +605,8 @@ string readText(sqlite3_stmt *stmt, int index)
   return text ? (const char *)text : "";
 }
 
+//Searching for cars in memory.
+
 bool matchCarSingle(const Car &car,
                     int id,
                     const string &Registration,
@@ -728,38 +696,16 @@ void Filter()
       {
         matches++;
         cout << "Car found -> Car ID: " << cars[i].car_id << endl;
-      }
-    }
-
-    cout << "Do you want to see details of a found car? (y/n): ";
-    getline(cin, line);
-    line = toUpperText(trimText(line));
-    if (line == "Y" || line == "YES")
-    {
-      cout << "Enter the Car ID to display details: ";
-      getline(cin, line);
-      line = removeSpaces(line);
-      if (isWholeNumberInRange(line, 1, 1000000000))
-      {
-        int selectedId = stoi(line);
-        bool shown = false;
-        for (int i = 0; i < carCount; i++)
-        {
-          if (cars[i].car_id == selectedId &&
-              matchCarSingle(cars[i], target.id, target.Registration, target.company, target.name, target.model, target.colour))
-          {
-            displaySingleCar(cars[i]);
-            shown = true;
-            break;
-          }
-        }
-        if (!shown)
-        {
-          cout << "Car ID not in matched results.\n";
-        }
+        cout << "Do you want to see details of a found car? (y/n): ";
+        getline(cin, line);
+        line = toUpperText(trimText(line));
+        if (line == "Y" || line == "YES")
+        displaySingleCar(cars[i]);
+        cout<<endl;
       }
     }
   }
+
   else
   {
     cout << "No matching car found.\n";
