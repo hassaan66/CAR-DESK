@@ -45,8 +45,8 @@ int nextCarId = 1; // only ever goes up, so an ID is never reused
 void mainMenu();
 void addCar();
 void displayStock();
-void displayCarsData();
 void Filter();
+void updateCar();
 void clearScreen() {
 #ifdef _WIN32
     std::system("cls");
@@ -121,7 +121,7 @@ void mainMenu()
   do
   {  
     cout << "\n=============MAIN MENU=============\n";
-    cout << "1) Add Car\n2) View Stock\n3) Filter and Search\n4) Exit\n";
+    cout << "1) Add Car\n2) View Stock\n3) Filter and Search\n4) Update Car details\n5) Exit\n";
     cout << "===================================\n";
     cout << "Enter your Choice(1-4): ";
     getline(cin, choice);
@@ -145,7 +145,12 @@ void mainMenu()
     {
       Filter();
     }
-    else if (choice == "4")
+      else if (choice =="4")
+    { 
+      updateCar();
+      cin.ignore();
+    }
+    else if (choice == "5")
     {
       cout << "Goodbye!\n";
       break;
@@ -154,7 +159,7 @@ void mainMenu()
     {
       cout << "Wrong Choice! Try Again...\n";
     }
-  } while (choice != "4");
+  } while (choice != "5");
 }
 
 void addCar()
@@ -728,3 +733,64 @@ bool matchCar(int id,
   }
   return false;
 }
+
+//Function for updating the details of cars.
+  void updateCar()
+  {  int id;
+    bool found=false;
+     cout<<"Enter the car id:";
+     cin>>id;
+     for(int i=0;i<carCount;i++)
+     {
+       if(id==cars[i].car_id)
+       {
+        found=true;
+        cin.ignore();
+        cout << fixed << setprecision(2);
+         cout << "Old Registration Number: " << cars[i].registration_no << endl;
+        cars[i].registration_no=readRegistration(-1);
+
+        cout << "Old Company name: " << cars[i].company << endl;
+        cars[i].company = readRequiredText("Enter the updated company name:\n", "Company name cannot be empty.\n");
+
+        cout << "Old Car Name: " << cars[i].name << endl;   
+        cars[i].name = readRequiredText("Enter the updated name of the car:\n", "Car name cannot be empty.\n");
+        
+        cout << "Old Model of the car: " << cars[i].model << endl;
+        cars[i].model=readWholeNumber("Enter the updated model (year) of the car:\n",
+                                 "Model year must be a whole number from 1990 to 2027.\n", 1990, 2027);
+
+        
+        cout << "Old Colour of the car: " << cars[i].colour << endl;
+        cars[i].colour = readRequiredText("Enter the updated colour of the car:\n", "Colour cannot be empty.\n");
+
+        cout << "Condition(Old one): " << cars[i].condition << endl;
+        cars[i].condition = readCondition();
+
+       if (cars[i].condition == "Used")
+       {
+        cars[i].mileage = readWholeNumber("Enter the mileage in km:\n",
+                                     "Mileage must be a whole number from 0 to 999999.\n", 0, 999999);
+       }
+       else     
+       {
+         cars[i].mileage = 0;
+       }
+
+       cout << "Date Added(Old one): " << cars[i].dateAdded << endl;
+       cars[i].dateAdded = readDate("Enter today's date (Format: YYYY-MM-DD):\n(Updated one)\n");
+
+        cout << "Purchase Cost(Old one): " << cars[i].purchaseCost << endl;
+       cars[i].purchaseCost = readPrice("Enter the updated purchasing cost:\n",
+                                  "Cost must be a number above 0 and up to 100000000 (for example 3200000 or 3200000.50).\n");
+
+       cout << "Selling Price(Old one): " << cars[i].sellingPrice << endl;
+       cars[i].sellingPrice = readPrice("Enter the updated selling price:\n",
+                                  "Price must be a number above 0 and up to 1000000000 (for example 3600000 or 3600000.50).\n");                   
+       }
+     }
+     if(found==false)
+     {
+      cout<<"No such car id in database";
+     }
+  }
