@@ -532,10 +532,10 @@ bool saveCar(const Car &car)
     cout << sqlite3_errmsg(db) << endl;
     return false;
   }
+  sqlite3_bind_int(stmt, 1, car.car_id);
   sqlite3_bind_text(stmt, 2, car.registration_no.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_text(stmt, 3, car.company.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_text(stmt, 4, car.name.c_str(), -1, SQLITE_TRANSIENT);
-  sqlite3_bind_int(stmt, 1, car.car_id);
   sqlite3_bind_int(stmt, 5, car.model);
   sqlite3_bind_text(stmt, 6, car.colour.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_text(stmt, 7, car.condition.c_str(), -1, SQLITE_TRANSIENT);
