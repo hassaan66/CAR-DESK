@@ -3,12 +3,12 @@
 #include <iomanip>
 #include <algorithm>
 #include <cctype>
-#include <sstream>
-#include <fstream>
+#include <cstdlib>
+#include <windows.h>
 #include "lib/sqlite/sqlite3.h"
 using namespace std;
 
-const int MAX_CARS = 100;
+const int MAX_CARS = 5000;
 
 sqlite3 *db = nullptr;
 
@@ -28,6 +28,16 @@ struct Car
   string dateSold;  // empty while the car is unsold
 };
 
+struct searchCar
+{
+  int id = -1;
+  string Registration = "";
+  string company = "";
+  string name = "";
+  int model = -1;
+  string colour = "";
+};
+
 Car cars[MAX_CARS];
 int carCount = 0;
 int nextCarId = 1; // only ever goes up, so an ID is never reused
@@ -35,7 +45,15 @@ int nextCarId = 1; // only ever goes up, so an ID is never reused
 void mainMenu();
 void addCar();
 void displayStock();
-void displayCarsData();
+void Filter();
+void updateCar();
+void clearScreen() {
+#ifdef _WIN32
+    std::system("cls");
+#else
+    std::system("clear");
+#endif
+}
 
 // sold validator... will be used later
 bool isSold(const Car &car);
@@ -48,6 +66,14 @@ void closeDatabase();
 bool saveCar(const Car &car); // decalred it bool so that to confirm if the car is saved into the Database or not
 // load car into the array from the database
 bool loadCar();
+//Searching and matching cars in invenytory.
+bool matchCar(int id,
+              const string &Registration,
+              const string &company,
+              const string &name,
+              int model,
+              const string &colour);
+
 
 // Cleaning helpers
 string trimText(string text);
@@ -74,7 +100,7 @@ string readCondition();
 string readText(sqlite3_stmt *stmt, int index);
 
 int main()
-{
+{ clearScreen();
   if (!openDatabase())
   {
     return 1; // tells the computer that an error has occured.
@@ -93,11 +119,11 @@ void mainMenu()
 {
   string choice;
   do
-  {
+  {  
     cout << "\n=============MAIN MENU=============\n";
-    cout << "1) Add Car\n2) View Stock\n3) View Cars Info\n4) Exit\n";
+    cout << "1) Add Car\n2) View Stock\n3) Filter and Search\n4) Update Car details\n5) Exit\n";
     cout << "===================================\n";
-    cout << "Enter your Choice(1-4): ";
+    cout << "Enter your Choice(1-5): ";
     getline(cin, choice);
     choice.erase(remove(choice.begin(), choice.end(), ' '), choice.end());
 
@@ -115,11 +141,16 @@ void mainMenu()
     {
       displayStock();
     }
-    else if (choice == "3")
+    else if (choice =="3")
     {
-      displayCarsData();
+      Filter();
     }
-    else if (choice == "4")
+      else if (choice =="4")
+    { 
+      updateCar();
+      cin.ignore();
+    }
+    else if (choice == "5")
     {
       cout << "Goodbye!\n";
       break;
@@ -128,7 +159,7 @@ void mainMenu()
     {
       cout << "Wrong Choice! Try Again...\n";
     }
-  } while (choice != "4");
+  } while (choice != "5");
 }
 
 void addCar()
@@ -183,6 +214,9 @@ void addCar()
   carCount++;
 
   cout << "Car added successfully! Car ID: " << newCar.car_id << "\n";
+  Sleep(5000);
+  clearScreen();
+
 }
 
 // A car counts as sold once it has a sold date
@@ -204,33 +238,8 @@ void displayStock()
   cout << "Total cars recorded: " << carCount << endl;
   cout << "Cars in stock: " << inStock << endl;
   cout << "Cars sold: " << carCount - inStock << endl;
-}
-
-void displayCarsData()
-{
-  if (carCount == 0)
-  {
-    cout << "Nothing to show... Please add cars!" << endl;
-    return;
-  }
-
-  cout << fixed << setprecision(2);
-  for (int i = 0; i < carCount; i++)
-  {
-    cout << "\nCar " << i + 1 << " Info:" << endl;
-    cout << "Car ID: " << cars[i].car_id << endl;
-    cout << "Registration Number: " << cars[i].registration_no << endl;
-    cout << "Company: " << cars[i].company << endl;
-    cout << "Car Name: " << cars[i].name << endl;
-    cout << "Model: " << cars[i].model << endl;
-    cout << "Colour: " << cars[i].colour << endl;
-    cout << "Condition: " << cars[i].condition << endl;
-    cout << "Mileage: " << cars[i].mileage << " km" << endl;
-    cout << "Purchase Cost: " << cars[i].purchaseCost << endl;
-    cout << "Selling Price: " << cars[i].sellingPrice << endl;
-    cout << "Date Added: " << cars[i].dateAdded << endl;
-    cout << "Status: " << (isSold(cars[i]) ? "Sold on " + cars[i].dateSold : "In stock") << endl;
-  }
+  Sleep(5000);
+  clearScreen();
 }
 
 // ===================== Cleaning helpers =====================
@@ -353,10 +362,10 @@ bool isValidDate(const string &text)
 // ignoreCarId lets a car keep its own registration when it is edited later.
 bool isRegistrationUnique(const string &registration, const Car list[], int total, int ignoreCarId)
 {
-  string upperRegistration = toUpperText(registration);
+  string Registration = registration;
   for (int i = 0; i < total; i++)
   {
-    if (list[i].car_id != ignoreCarId && toUpperText(list[i].registration_no) == upperRegistration)
+    if (list[i].car_id != ignoreCarId && list[i].registration_no == Registration)
     {
       return false;
     }
@@ -374,6 +383,7 @@ string readRequiredText(const string &prompt, const string &errorMessage)
     cout << prompt;
     getline(cin, input);
     input = trimText(input);
+    input = toUpperText(input);
     if (isNotEmpty(input))
     {
       return input;
@@ -390,6 +400,7 @@ string readRegistration(int ignoreCarId)
     cout << "Enter the registration number:\n";
     getline(cin, input);
     input = trimText(input);
+    input = toUpperText(input);
     if (!isNotEmpty(input))
     {
       cout << "Registration number cannot be empty.\n";
@@ -598,3 +609,188 @@ string readText(sqlite3_stmt *stmt, int index)
   const unsigned char *text = sqlite3_column_text(stmt, index);
   return text ? (const char *)text : "";
 }
+
+//Searching for cars in memory.
+
+bool matchCarSingle(const Car &car,
+                    int id,
+                    const string &Registration,
+                    const string &company,
+                    const string &name,
+                    int model,
+                    const string &colour)
+{
+  if (id > 0 && car.car_id != id)
+    return false;
+  if (!Registration.empty() && car.registration_no != Registration)
+    return false;
+  if (!company.empty() && car.company != company)
+    return false;
+  if (!name.empty() && car.name != name)
+    return false;
+  if (model >= 1990 && car.model != model)
+    return false;
+  if (!colour.empty() && car.colour != colour)
+    return false;
+  return true;
+}
+
+void displaySingleCar(const Car &car)
+{
+  cout << fixed << setprecision(2);
+  cout << "\nCar ID: " << car.car_id << endl;
+  cout << "Registration Number: " << car.registration_no << endl;
+  cout << "Company: " << car.company << endl;
+  cout << "Car Name: " << car.name << endl;
+  cout << "Model: " << car.model << endl;
+  cout << "Colour: " << car.colour << endl;
+  cout << "Condition: " << car.condition << endl;
+  cout << "Mileage: " << car.mileage << " km" << endl;
+  cout << "Purchase Cost: " << car.purchaseCost << endl;
+  cout << "Selling Price: " << car.sellingPrice << endl;
+  cout << "Date Added: " << car.dateAdded << endl;
+  cout << "Status: " << (isSold(car) ? "Sold on " + car.dateSold : "In stock") << endl;
+}
+
+//Asking the details of car from user to search them in inventory.
+void Filter()
+{
+  searchCar target;
+  string line;
+
+  cout << "\nLeave any field blank and press Enter to skip it.\n";
+
+  cout << "Enter the car ID: ";
+  getline(cin, line);
+  line = removeSpaces(line);
+  if (isWholeNumberInRange(line, 1, 1000000000))
+  {
+    target.id = stoi(line);
+  }
+
+  cout << "Enter the registration number: ";
+  getline(cin, line);
+  target.Registration = toUpperText(trimText(line));
+
+  cout << "Enter the company of the car: ";
+  getline(cin, line);
+  target.company = toUpperText(trimText(line));
+
+  cout << "Enter the name of car: ";
+  getline(cin, line);
+  target.name = toUpperText(trimText(line));
+
+  cout << "Enter the model of the car: ";
+  getline(cin, line);
+  line = removeSpaces(line);
+  if (isWholeNumberInRange(line, 1990, 2027))
+  {
+    target.model = stoi(line);
+  }
+
+  cout << "Enter the colour of the car: ";
+  getline(cin, line);
+  target.colour = toUpperText(trimText(line));
+
+  if (matchCar(target.id, target.Registration, target.company, target.name, target.model, target.colour))
+  {
+    int matches = 0;
+    for (int i = 0; i < carCount; i++)
+    {
+      if (matchCarSingle(cars[i], target.id, target.Registration, target.company, target.name, target.model, target.colour))
+      {
+        matches++;
+        cout << "Car found -> Car ID: " << cars[i].car_id << endl;
+        cout << "Do you want to see details of a found car? (y/n): ";
+        getline(cin, line);
+        line = toUpperText(trimText(line));
+        if (line == "Y" || line == "YES")
+        displaySingleCar(cars[i]);
+        cout<<endl;
+      }
+    }
+  }
+
+  else
+  {
+    cout << "No matching car found.\n";
+  }
+}
+
+bool matchCar(int id,
+              const string &Registration,
+              const string &company,
+              const string &name,
+              int model,
+              const string &colour)
+{
+  for (int i = 0; i < carCount; i++)
+  {
+    if (matchCarSingle(cars[i], id, Registration, company, name, model, colour))
+    {
+      return true;
+    }
+  }
+  return false;
+}
+
+//Function for updating the details of cars.
+  void updateCar()
+  {  int id;
+    bool found=false;
+     cout<<"Enter the car id:";
+     cin>>id;
+     for(int i=0;i<carCount;i++)
+     {
+       if(id==cars[i].car_id)
+       {
+        found=true;
+        cin.ignore();
+        cout << fixed << setprecision(2);
+         cout << "Old Registration Number: " << cars[i].registration_no << endl;
+        cars[i].registration_no=readRegistration(-1);
+
+        cout << "Old Company name: " << cars[i].company << endl;
+        cars[i].company = readRequiredText("Enter the updated company name:\n", "Company name cannot be empty.\n");
+
+        cout << "Old Car Name: " << cars[i].name << endl;   
+        cars[i].name = readRequiredText("Enter the updated name of the car:\n", "Car name cannot be empty.\n");
+        
+        cout << "Old Model of the car: " << cars[i].model << endl;
+        cars[i].model=readWholeNumber("Enter the updated model (year) of the car:\n",
+                                 "Model year must be a whole number from 1990 to 2027.\n", 1990, 2027);
+
+        
+        cout << "Old Colour of the car: " << cars[i].colour << endl;
+        cars[i].colour = readRequiredText("Enter the updated colour of the car:\n", "Colour cannot be empty.\n");
+
+        cout << "Condition(Old one): " << cars[i].condition << endl;
+        cars[i].condition = readCondition();
+
+       if (cars[i].condition == "Used")
+       {
+        cars[i].mileage = readWholeNumber("Enter the mileage in km:\n",
+                                     "Mileage must be a whole number from 0 to 999999.\n", 0, 999999);
+       }
+       else     
+       {
+         cars[i].mileage = 0;
+       }
+
+       cout << "Date Added(Old one): " << cars[i].dateAdded << endl;
+       cars[i].dateAdded = readDate("Enter today's date (Format: YYYY-MM-DD):\n(Updated one)\n");
+
+        cout << "Purchase Cost(Old one): " << cars[i].purchaseCost << endl;
+       cars[i].purchaseCost = readPrice("Enter the updated purchasing cost:\n",
+                                  "Cost must be a number above 0 and up to 100000000 (for example 3200000 or 3200000.50).\n");
+
+       cout << "Selling Price(Old one): " << cars[i].sellingPrice << endl;
+       cars[i].sellingPrice = readPrice("Enter the updated selling price:\n",
+                                  "Price must be a number above 0 and up to 1000000000 (for example 3600000 or 3600000.50).\n");                   
+       }
+     }
+     if(found==false)
+     {
+      cout<<"No such car id in database";
+     }
+  }
