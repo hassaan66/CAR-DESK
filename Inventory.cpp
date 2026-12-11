@@ -66,13 +66,7 @@ void closeDatabase();
 bool saveCar(const Car &car); // decalred it bool so that to confirm if the car is saved into the Database or not
 // load car into the array from the database
 bool loadCar();
-//Searching and matching cars in invenytory.
-bool matchCar(int id,
-              const string &Registration,
-              const string &company,
-              const string &name,
-              int model,
-              const string &colour);
+bool updateCarInDB(const Car &car);
 
 
 // Cleaning helpers
@@ -564,6 +558,48 @@ bool saveCar(const Car &car)
   sqlite3_finalize(stmt);
   return ok;
 }
+bool updateCarInDB(const Car &car)
+{
+  sqlite3_stmt *stmt = nullptr;
+  int returnValue;
+  const char *sql =
+      "UPDATE Cars SET "
+      "registration_no = ?, company = ?, name = ?, model = ?, colour = ?, "
+      "condition = ?, mileage = ?, purchaseCost = ?, sellingPrice = ?, "
+      "dateAdded = ?, dateSold = ? "
+      "WHERE car_id = ?;";
+
+  returnValue = sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr);
+  if (returnValue != SQLITE_OK)
+  {
+    cout << sqlite3_errmsg(db) << endl;
+    return false;
+  }
+
+  sqlite3_bind_text(stmt, 1, car.registration_no.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(stmt, 2, car.company.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(stmt, 3, car.name.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_int(stmt, 4, car.model);
+  sqlite3_bind_text(stmt, 5, car.colour.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(stmt, 6, car.condition.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_int(stmt, 7, car.mileage);
+  sqlite3_bind_double(stmt, 8, car.purchaseCost);
+  sqlite3_bind_double(stmt, 9, car.sellingPrice);
+  sqlite3_bind_text(stmt, 10, car.dateAdded.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(stmt, 11, car.dateSold.c_str(), -1, SQLITE_TRANSIENT);
+  
+  // car_id is now bound last (index 12) because it is at the end in the WHERE clause
+  sqlite3_bind_int(stmt, 12, car.car_id);
+
+  returnValue = sqlite3_step(stmt);
+  bool ok = (returnValue == SQLITE_DONE);
+  if (!ok)
+  {
+    cout << sqlite3_errmsg(db) << endl;
+  }
+  sqlite3_finalize(stmt);
+  return ok;
+}
 
 bool loadCar()
 {
@@ -657,7 +693,6 @@ void Filter()
 {
   searchCar target;
   string line;
-
   cout << "\nLeave any field blank and press Enter to skip it.\n";
 
   cout << "Enter the car ID: ";
@@ -691,65 +726,45 @@ void Filter()
   cout << "Enter the colour of the car: ";
   getline(cin, line);
   target.colour = toUpperText(trimText(line));
+ 
 
-  if (matchCar(target.id, target.Registration, target.company, target.name, target.model, target.colour))
+  int matches = 0;
+  for (int i = 0; i < carCount; i++)
   {
-    int matches = 0;
-    for (int i = 0; i < carCount; i++)
+    if (matchCarSingle(cars[i], target.id, target.Registration, target.company, target.name, target.model, target.colour))
     {
-      if (matchCarSingle(cars[i], target.id, target.Registration, target.company, target.name, target.model, target.colour))
-      {
-        matches++;
-        cout << "Car found -> Car ID: " << cars[i].car_id << endl;
-        cout << "Do you want to see details of a found car? (y/n): ";
-        getline(cin, line);
-        line = toUpperText(trimText(line));
-        if (line == "Y" || line == "YES")
-        displaySingleCar(cars[i]);
-        cout<<endl;
-      }
+      matches++;
+      cout << "Car found -> Car ID: " << cars[i].car_id << endl;
+      cout << "Do you want to see details of a found car? (y/n): ";
+      getline(cin, line);
+      line = toUpperText(trimText(line));
+      if (line == "Y" || line == "YES")
+      displaySingleCar(cars[i]);
+      cout<<endl;
     }
   }
 
-  else
+  if (matches == 0)
   {
     cout << "No matching car found.\n";
   }
 }
 
-bool matchCar(int id,
-              const string &Registration,
-              const string &company,
-              const string &name,
-              int model,
-              const string &colour)
-{
-  for (int i = 0; i < carCount; i++)
-  {
-    if (matchCarSingle(cars[i], id, Registration, company, name, model, colour))
-    {
-      return true;
-    }
-  }
-  return false;
-}
-
 //Function for updating the details of cars.
   void updateCar()
-  {  int id;
+  {  int id,i;
     bool found=false;
      cout<<"Enter the car id:";
      cin>>id;
-     for(int i=0;i<carCount;i++)
+     for(i=0;i<carCount;i++)
      {
        if(id==cars[i].car_id)
        {
         found=true;
         cin.ignore();
         cout << fixed << setprecision(2);
-         cout << "Old Registration Number: " << cars[i].registration_no << endl;
+        cout << "Old Registration Number: " << cars[i].registration_no << endl;
         cars[i].registration_no=readRegistration(-1);
-
         cout << "Old Company name: " << cars[i].company << endl;
         cars[i].company = readRequiredText("Enter the updated company name:\n", "Company name cannot be empty.\n");
 
@@ -771,6 +786,7 @@ bool matchCar(int id,
        {
         cars[i].mileage = readWholeNumber("Enter the mileage in km:\n",
                                      "Mileage must be a whole number from 0 to 999999.\n", 0, 999999);
+             
        }
        else     
        {
@@ -786,11 +802,16 @@ bool matchCar(int id,
 
        cout << "Selling Price(Old one): " << cars[i].sellingPrice << endl;
        cars[i].sellingPrice = readPrice("Enter the updated selling price:\n",
-                                  "Price must be a number above 0 and up to 1000000000 (for example 3600000 or 3600000.50).\n");                   
+                                  "Price must be a number above 0 and up to 1000000000 (for example 3600000 or 3600000.50).\n"); 
+       updateCarInDB(cars[i]);
+       loadCar();
+       break;                                           
        }
+       
      }
      if(found==false)
      {
       cout<<"No such car id in database";
      }
+    
   }
