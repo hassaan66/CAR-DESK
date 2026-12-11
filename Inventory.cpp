@@ -117,7 +117,7 @@ void mainMenu()
     cout << "\n=============MAIN MENU=============\n";
     cout << "1) Add Car\n2) View Stock\n3) Filter and Search\n4) Update Car details\n5) Exit\n";
     cout << "===================================\n";
-    cout << "Enter your Choice(1-4): ";
+    cout << "Enter your Choice(1-5): ";
     getline(cin, choice);
     choice.erase(remove(choice.begin(), choice.end(), ' '), choice.end());
 
@@ -142,7 +142,6 @@ void mainMenu()
       else if (choice =="4")
     { 
       updateCar();
-      cin.ignore();
     }
     else if (choice == "5")
     {
@@ -764,7 +763,7 @@ void Filter()
         cin.ignore();
         cout << fixed << setprecision(2);
         cout << "Old Registration Number: " << cars[i].registration_no << endl;
-        cars[i].registration_no=readRegistration(-1);
+        cars[i].registration_no=readRegistration(cars[i].car_id);
         cout << "Old Company name: " << cars[i].company << endl;
         cars[i].company = readRequiredText("Enter the updated company name:\n", "Company name cannot be empty.\n");
 
@@ -804,6 +803,7 @@ void Filter()
        cars[i].sellingPrice = readPrice("Enter the updated selling price:\n",
                                   "Price must be a number above 0 and up to 1000000000 (for example 3600000 or 3600000.50).\n"); 
        updateCarInDB(cars[i]);
+       cout<<"\nCar details updated successfully.\n";
        loadCar();
        break;                                           
        }
