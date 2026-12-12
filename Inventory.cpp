@@ -84,6 +84,8 @@ bool openDatabase();
 void closeDatabase();
 // add cardata to DB
 bool saveCar(const Car &car); // decalred it bool so that to confirm if the car is saved into the Database or not
+// update car in db
+bool updateCarInDB(const Car &car);
 // add sale to DB
 bool saveSale(const Sale_Record &sale);
 // load car into the array from the database
@@ -511,11 +513,11 @@ string readCondition()
     input = toUpperText(removeSpaces(input));
     if (input == "NEW")
     {
-      return "New";
+      return "NEW";
     }
     if (input == "USED")
     {
-      return "Used";
+      return "USED";
     }
     cout << "Condition must be New or Used.\n";
   }
@@ -610,6 +612,50 @@ bool saveCar(const Car &car)
   sqlite3_bind_double(stmt, 10, car.sellingPrice);
   sqlite3_bind_text(stmt, 11, car.dateAdded.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_text(stmt, 12, car.dateSold.c_str(), -1, SQLITE_TRANSIENT);
+  returnValue = sqlite3_step(stmt);
+  bool ok = (returnValue == SQLITE_DONE);
+  if (!ok)
+  {
+    cout << sqlite3_errmsg(db) << endl;
+  }
+  sqlite3_finalize(stmt);
+  return ok;
+}
+
+// Update car in DataBase
+bool updateCarInDB(const Car &car)
+{
+  sqlite3_stmt *stmt = nullptr;
+  int returnValue;
+  const char *sql =
+      "UPDATE Cars SET "
+      "registration_no = ?, company = ?, name = ?, model = ?, colour = ?, "
+      "condition = ?, mileage = ?, purchaseCost = ?, sellingPrice = ?, "
+      "dateAdded = ?, dateSold = ? "
+      "WHERE car_id = ?;";
+
+  returnValue = sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr);
+  if (returnValue != SQLITE_OK)
+  {
+    cout << sqlite3_errmsg(db) << endl;
+    return false;
+  }
+
+  sqlite3_bind_text(stmt, 1, car.registration_no.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(stmt, 2, car.company.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(stmt, 3, car.name.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_int(stmt, 4, car.model);
+  sqlite3_bind_text(stmt, 5, car.colour.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(stmt, 6, car.condition.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_int(stmt, 7, car.mileage);
+  sqlite3_bind_double(stmt, 8, car.purchaseCost);
+  sqlite3_bind_double(stmt, 9, car.sellingPrice);
+  sqlite3_bind_text(stmt, 10, car.dateAdded.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(stmt, 11, car.dateSold.c_str(), -1, SQLITE_TRANSIENT);
+
+  // car_id is now bound last (index 12) because it is at the end in the WHERE clause
+  sqlite3_bind_int(stmt, 12, car.car_id);
+
   returnValue = sqlite3_step(stmt);
   bool ok = (returnValue == SQLITE_DONE);
   if (!ok)
@@ -878,6 +924,10 @@ void updateCar()
       cout << "Selling Price(Old one): " << cars[i].sellingPrice << endl;
       cars[i].sellingPrice = readPrice("Enter the updated selling price:\n",
                                        "Price must be a number above 0 and up to 1000000000 (for example 3600000 or 3600000.50).\n");
+      updateCarInDB(cars[i]);
+      cout << "\nCar details updated successfully.\n";
+      loadCar();
+      break;
     }
   }
   if (found == false)
@@ -885,6 +935,8 @@ void updateCar()
     cout << "No such car id in database";
   }
 }
+
+// sell car module
 void sellCar()
 {
   if (Sales_Count >= MAX_SALES_RECORDS)
