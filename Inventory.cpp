@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <windows.h>
 #include "lib/sqlite/sqlite3.h"
+#include <fstream>
 using namespace std;
 
 const int MAX_CARS = 5000;
@@ -92,6 +93,8 @@ bool saveSale(const Sale_Record &sale);
 bool loadCar();
 // load sales data from db into the struct array sales_record
 bool loadSale();
+//generate report
+void generateReport(const Sale_Record sales[],int salesCount);
 // Searching and matching cars in invenytory.
 bool matchCar(int id,
               const string &Registration,
@@ -152,9 +155,9 @@ void mainMenu()
   do
   {
     cout << "\n=============MAIN MENU=============\n";
-    cout << "1) Add Car\n2) View Stock\n3) Filter and Search\n4) Update Car details\n5) Sell Car\n6) Total Profit\n7) Exit\n";
-    cout << "===================================\n";
-    cout << "Enter your Choice(1-7): ";
+    cout << "1) Add Car\n2) View Stock\n3) Filter and Search\n4) Update Car details\n5) Sell Car\n6) Total Profit\n7) Generate Report\n8) Exit";
+    cout << "\n===================================\n";
+    cout << "Enter your Choice(1-8): ";
     getline(cin, choice);
     choice.erase(remove(choice.begin(), choice.end(), ' '), choice.end());
 
@@ -189,8 +192,13 @@ void mainMenu()
     {
       showTotalProfit();
     }
-
-    else if (choice == "7")
+    else if (choice=="7")
+    {
+      generateReport(sale_record,Sales_Count);
+      cout << "Report Generated Successfully!"; 
+    }
+    
+    else if (choice == "8")
     {
       cout << "Goodbye!\n";
       break;
@@ -199,7 +207,7 @@ void mainMenu()
     {
       cout << "Wrong Choice! Try Again...\n";
     }
-  } while (choice != "7");
+  } while (choice != "8");
 }
 
 void addCar()
@@ -1105,4 +1113,28 @@ bool saveSale(const Sale_Record &sale)
     sqlite3_exec(db, "ROLLBACK;", 0, 0, nullptr);
   }
   return ok;
+}
+void generateReport(const Sale_Record sales[],int salesCount){
+  if (salesCount==0)
+  {
+    cout << "No Sales recorded! Please sell cars to generate report!";
+    return;
+  }
+  ofstream out;
+  out.open("report.csv",ios::out);
+  if(!out.is_open()){
+    cerr << "Could not Open the file!";
+    return;
+  }
+  out << fixed << setprecision(2);
+  out << "sale_id,car_id,purchaseCost,sellingPrice,profit,dateSold,customer_name,phone_no\n";
+  for(int i=0;i<salesCount;i++){
+    out << sales[i].sale_id << "," << sales[i].car_id << "," 
+    << sales[i].purchaseCost << "," 
+    << sales[i].sellingPrice << "," 
+    << sales[i].profit << "," << sales[i].dateSold << "," 
+    << sales[i].customer_name << "," 
+    << sales[i].phone_no << "\n";
+  }
+  out.close();
 }
