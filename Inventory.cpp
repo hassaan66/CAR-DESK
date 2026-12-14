@@ -195,7 +195,6 @@ void mainMenu()
     else if (choice=="7")
     {
       generateReport(sale_record,Sales_Count);
-      cout << "Report Generated Successfully!"; 
     }
     
     else if (choice == "8")
@@ -1136,5 +1135,6 @@ void generateReport(const Sale_Record sales[],int salesCount){
     << sales[i].customer_name << "," 
     << sales[i].phone_no << "\n";
   }
+  cout << "Report Generated Successfully!"; 
   out.close();
 }
