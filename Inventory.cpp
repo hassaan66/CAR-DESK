@@ -5,10 +5,12 @@
 #include <cctype>
 #include <cstdlib>
 #include <windows.h>
+#include <fstream>
 #include "lib/sqlite/sqlite3.h"
 using namespace std;
 
 const int MAX_CARS = 5000;
+const int MAX_SALES_RECORDS = MAX_CARS;
 
 sqlite3 *db = nullptr;
 
@@ -38,43 +40,80 @@ struct searchCar
   string colour = "";
 };
 
+struct Sale_Record
+{
+  int sale_id;
+  int car_id;
+  double purchaseCost;
+  double sellingPrice;
+  double profit;
+  string dateSold;
+  string customer_name;
+  string phone_no;
+};
+
 Car cars[MAX_CARS];
 int carCount = 0;
 int nextCarId = 1; // only ever goes up, so an ID is never reused
+
+double TotalProfit = 0.0;
+int Sales_Count = 0;
+int nextSaleID = 1;
+Sale_Record sale_record[MAX_SALES_RECORDS];
 
 void mainMenu();
 void addCar();
 void displayStock();
 void Filter();
 void updateCar();
-void clearScreen() {
+void sellCar();
+void showTotalProfit();
+void generateReport(const Sale_Record sales[], int salesCount);
+
+void clearScreen()
+{
 #ifdef _WIN32
-    std::system("cls");
+  std::system("cls");
 #else
-    std::system("clear");
+  std::system("clear");
 #endif
 }
 
-// sold validator... will be used later
+// Sold validator
 bool isSold(const Car &car);
 
-// databseOpening function
+// Database functions
 bool openDatabase();
-// database closing function
 void closeDatabase();
-// add cardata to DB
-bool saveCar(const Car &car); // decalred it bool so that to confirm if the car is saved into the Database or not
-// load car into the array from the database
-bool loadCar();
+bool saveCar(const Car &car);
 bool updateCarInDB(const Car &car);
+bool saveSale(const Sale_Record &sale);
+bool loadCar();
+bool loadSale();
+string readText(sqlite3_stmt *stmt, int index);
 
+// Search helpers
+bool matchCarSingle(const Car &car,
+                    int id,
+                    const string &Registration,
+                    const string &company,
+                    const string &name,
+                    int model,
+                    const string &colour);
+bool matchCar(int id,
+              const string &Registration,
+              const string &company,
+              const string &name,
+              int model,
+              const string &colour);
+void displaySingleCar(const Car &car);
 
 // Cleaning helpers
 string trimText(string text);
 string removeSpaces(string text);
 string toUpperText(string text);
 
-// Validators: they only answer true or false, and print nothing
+// Validators
 bool isNotEmpty(const string &text);
 bool isWholeNumberInRange(const string &text, int minValue, int maxValue);
 bool isPositiveNumber(const string &text, double maxValue);
@@ -83,23 +122,29 @@ int daysInMonth(int year, int month);
 bool isValidDate(const string &text);
 bool isRegistrationUnique(const string &registration, const Car list[], int total, int ignoreCarId);
 
-// Read functions: ask, check, and ask again until the answer is accepted
+// Read functions
 string readRequiredText(const string &prompt, const string &errorMessage);
 string readRegistration(int ignoreCarId);
 int readWholeNumber(const string &prompt, const string &errorMessage, int minValue, int maxValue);
 double readPrice(const string &prompt, const string &errorMessage);
 string readDate(const string &prompt);
 string readCondition();
-//for reading string fields from the database
-string readText(sqlite3_stmt *stmt, int index);
 
 int main()
-{ clearScreen();
+{
+  clearScreen();
   if (!openDatabase())
   {
-    return 1; // tells the computer that an error has occured.
+    return 1;
   }
-  if(!loadCar()){
+  if (!loadCar())
+  {
+    closeDatabase();
+    return 1;
+  }
+  if (!loadSale())
+  {
+    closeDatabase();
     return 1;
   }
   mainMenu();
@@ -107,25 +152,29 @@ int main()
   return 0;
 }
 
-// Shows the menu again and again until the user chooses Exit.
-// The actions below just do their job and return here.
 void mainMenu()
 {
   string choice;
   do
-  {  
+  {
     cout << "\n=============MAIN MENU=============\n";
-    cout << "1) Add Car\n2) View Stock\n3) Filter and Search\n4) Update Car details\n5) Exit\n";
+    cout << "1) Add Car\n"
+         << "2) View Stock\n"
+         << "3) Filter and Search\n"
+         << "4) Update Car details\n"
+         << "5) Sell Car\n"
+         << "6) Total Profit\n"
+         << "7) Generate Report\n"
+         << "8) Exit\n";
     cout << "===================================\n";
-    cout << "Enter your Choice(1-5): ";
+    cout << "Enter your Choice(1-8): ";
     getline(cin, choice);
     choice.erase(remove(choice.begin(), choice.end(), ' '), choice.end());
 
-    // cout << choice << endl;  testing if the spaces are removed or not
     if (choice == "1")
     {
       addCar();
-      if (!saveCar(cars[carCount - 1]))
+      if (carCount > 0 && !saveCar(cars[carCount - 1]))
       {
         cout << "Could not save the car.\n";
         carCount--;
@@ -135,15 +184,27 @@ void mainMenu()
     {
       displayStock();
     }
-    else if (choice =="3")
+    else if (choice == "3")
     {
       Filter();
     }
-      else if (choice =="4")
-    { 
+    else if (choice == "4")
+    {
       updateCar();
     }
     else if (choice == "5")
+    {
+      sellCar();
+    }
+    else if (choice == "6")
+    {
+      showTotalProfit();
+    }
+    else if (choice == "7")
+    {
+      generateReport(sale_record, Sales_Count);
+    }
+    else if (choice == "8")
     {
       cout << "Goodbye!\n";
       break;
@@ -152,33 +213,25 @@ void mainMenu()
     {
       cout << "Wrong Choice! Try Again...\n";
     }
-  } while (choice != "5");
+  } while (choice != "8");
 }
 
 void addCar()
 {
-  // Check first, so the user does not type everything and then hear it is full
   if (carCount >= MAX_CARS)
   {
     cout << "Stock is full (" << MAX_CARS << " cars). Delete a car first.\n";
     return;
   }
 
-  // Fill a temporary car, and copy it into the array only when it is complete
-
   Car newCar;
 
-  newCar.registration_no = readRegistration(-1); // -1 means "no car to ignore"
-
+  newCar.registration_no = readRegistration(-1);
   newCar.company = readRequiredText("Enter the company name:\n", "Company name cannot be empty.\n");
-
   newCar.name = readRequiredText("Enter the name of the car:\n", "Car name cannot be empty.\n");
-
   newCar.model = readWholeNumber("Enter the model (year) of the car:\n",
                                  "Model year must be a whole number from 1990 to 2027.\n", 1990, 2027);
-
   newCar.colour = readRequiredText("Enter the colour of the car:\n", "Colour cannot be empty.\n");
-
   newCar.condition = readCondition();
 
   if (newCar.condition == "Used")
@@ -192,27 +245,23 @@ void addCar()
   }
 
   newCar.dateAdded = readDate("Enter today's date (Format: YYYY-MM-DD):\n");
-
   newCar.purchaseCost = readPrice("Enter the purchasing cost:\n",
                                   "Cost must be a number above 0 and up to 100000000 (for example 3200000 or 3200000.50).\n");
-
   newCar.sellingPrice = readPrice("Enter the selling price:\n",
                                   "Price must be a number above 0 and up to 1000000000 (for example 3600000 or 3600000.50).\n");
 
-  newCar.car_id = nextCarId; // sets the car Id
+  newCar.car_id = nextCarId;
   nextCarId++;
   newCar.dateSold = "";
 
-  cars[carCount] = newCar; // adds a new car in the array
+  cars[carCount] = newCar;
   carCount++;
 
   cout << "Car added successfully! Car ID: " << newCar.car_id << "\n";
-  Sleep(5000);
+  Sleep(3000);
   clearScreen();
-
 }
 
-// A car counts as sold once it has a sold date
 bool isSold(const Car &car)
 {
   return !car.dateSold.empty();
@@ -231,13 +280,12 @@ void displayStock()
   cout << "Total cars recorded: " << carCount << endl;
   cout << "Cars in stock: " << inStock << endl;
   cout << "Cars sold: " << carCount - inStock << endl;
-  Sleep(5000);
+  Sleep(4000);
   clearScreen();
 }
 
 // ===================== Cleaning helpers =====================
 
-// Removes spaces and tabs from the start and the end only
 string trimText(string text)
 {
   size_t first = text.find_first_not_of(" \t");
@@ -248,7 +296,6 @@ string trimText(string text)
   return text.substr(first, text.find_last_not_of(" \t") - first + 1);
 }
 
-// Removes every space (used for numbers, dates and choices)
 string removeSpaces(string text)
 {
   text.erase(remove(text.begin(), text.end(), ' '), text.end());
@@ -257,26 +304,25 @@ string removeSpaces(string text)
 
 string toUpperText(string text)
 {
-  transform(text.begin(), text.end(), text.begin(), ::toupper);
+  transform(text.begin(), text.end(), text.begin(),
+            [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
   return text;
 }
 
 // ========================= Validators =========================
 
-// True if the text has at least one character that is not a space
 bool isNotEmpty(const string &text)
 {
   return text.find_first_not_of(" \t") != string::npos;
 }
 
-// True if the text is digits only and its value is between minValue and maxValue
 bool isWholeNumberInRange(const string &text, int minValue, int maxValue)
 {
   if (text.empty() || text.find_first_not_of("0123456789") != string::npos)
   {
     return false;
   }
-  if (text.length() > 9) // too long to be in range, and keeps stoi safe
+  if (text.length() > 9)
   {
     return false;
   }
@@ -284,7 +330,6 @@ bool isWholeNumberInRange(const string &text, int minValue, int maxValue)
   return value >= minValue && value <= maxValue;
 }
 
-// True if the text is a number above 0 (one dot allowed) and not above maxValue
 bool isPositiveNumber(const string &text, double maxValue)
 {
   if (text.empty() || text.length() > 12)
@@ -295,7 +340,7 @@ bool isPositiveNumber(const string &text, double maxValue)
   {
     return false;
   }
-  if (text.find_first_of("0123456789") == string::npos) // for example "."
+  if (text.find_first_of("0123456789") == string::npos)
   {
     return false;
   }
@@ -325,7 +370,6 @@ int daysInMonth(int year, int month)
   return 31;
 }
 
-// True if the text is a real date in the form YYYY-MM-DD (year 2000 to 2100)
 bool isValidDate(const string &text)
 {
   if (text.length() != 10 || text[4] != '-' || text[7] != '-')
@@ -351,14 +395,12 @@ bool isValidDate(const string &text)
   return day >= 1 && day <= daysInMonth(year, month);
 }
 
-// True if no other car has this registration (capital letters do not matter).
-// ignoreCarId lets a car keep its own registration when it is edited later.
 bool isRegistrationUnique(const string &registration, const Car list[], int total, int ignoreCarId)
 {
-  string Registration = registration;
+  string normalizedTarget = toUpperText(trimText(registration));
   for (int i = 0; i < total; i++)
   {
-    if (list[i].car_id != ignoreCarId && list[i].registration_no == Registration)
+    if (list[i].car_id != ignoreCarId && toUpperText(list[i].registration_no) == normalizedTarget)
     {
       return false;
     }
@@ -435,7 +477,7 @@ double readPrice(const string &prompt, const string &errorMessage)
     input = removeSpaces(input);
     if (isPositiveNumber(input, 1000000000))
     {
-      return stod(input); // coverts the string into double
+      return stod(input);
     }
     cout << errorMessage;
   }
@@ -477,61 +519,81 @@ string readCondition()
   }
 }
 
-// ============= writing database logic =============
+// ============= Database functions =============
 
 bool openDatabase()
 {
-  int returnValue = sqlite3_open("data/showroom.db", &db); // opens a database named showroom if exists or creates a database named showroom and return a value that is assigned to the varuable "returnValue".
-  // if error occurs loading database then this runs..
+  int returnValue = sqlite3_open("data/showroom.db", &db);
   if (returnValue != SQLITE_OK)
   {
     cout << "Unable to open the database: " << sqlite3_errmsg(db) << endl;
     closeDatabase();
     return false;
   }
-  returnValue = sqlite3_exec(db, "PRAGMA foreign_keys = ON;", 0, 0, nullptr);
-  string sqlQuery = "CREATE TABLE IF NOT EXISTS Cars("
-                    "car_id INTEGER PRIMARY KEY AUTOINCREMENT, "
-                    "registration_no TEXT NOT NULL UNIQUE, "
-                    "company TEXT NOT NULL, "
-                    "name TEXT NOT NULL, "
-                    "model INTEGER NOT NULL, "
-                    "colour TEXT NOT NULL, "
-                    "condition TEXT NOT NULL, "
-                    "mileage INTEGER NOT NULL, "
-                    "purchaseCost REAL NOT NULL, "
-                    "sellingPrice REAL NOT NULL, "
-                    "dateAdded TEXT NOT NULL, "
-                    "dateSold TEXT NOT NULL DEFAULT ''"
-                    ");";
+  sqlite3_exec(db, "PRAGMA foreign_keys = ON;", 0, 0, nullptr);
+
+  string sqlQuery1 = "CREATE TABLE IF NOT EXISTS Cars("
+                     "car_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                     "registration_no TEXT NOT NULL UNIQUE, "
+                     "company TEXT NOT NULL, "
+                     "name TEXT NOT NULL, "
+                     "model INTEGER NOT NULL, "
+                     "colour TEXT NOT NULL, "
+                     "condition TEXT NOT NULL, "
+                     "mileage INTEGER NOT NULL, "
+                     "purchaseCost REAL NOT NULL, "
+                     "sellingPrice REAL NOT NULL, "
+                     "dateAdded TEXT NOT NULL, "
+                     "dateSold TEXT NOT NULL DEFAULT ''"
+                     ");";
+
+  string sqlQuery2 = "CREATE TABLE IF NOT EXISTS Sales("
+                     "sale_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                     "car_id INTEGER NOT NULL UNIQUE, "
+                     "purchaseCost REAL NOT NULL, "
+                     "sellingPrice REAL NOT NULL, "
+                     "profit REAL NOT NULL, "
+                     "dateSold TEXT NOT NULL, "
+                     "customer_name TEXT NOT NULL, "
+                     "phone_no TEXT NOT NULL, "
+                     "FOREIGN KEY (car_id) REFERENCES Cars(car_id)"
+                     ");";
+
   char *errMsg = nullptr;
-  returnValue = sqlite3_exec(db, sqlQuery.c_str(), 0, 0, &errMsg);
+  returnValue = sqlite3_exec(db, sqlQuery1.c_str(), 0, 0, &errMsg);
   if (returnValue != SQLITE_OK)
   {
-    cout << "Cannot create table:" << errMsg << endl;
+    cout << "Cannot create table: " << errMsg << endl;
+    sqlite3_free(errMsg);
+    return false;
+  }
+  returnValue = sqlite3_exec(db, sqlQuery2.c_str(), 0, 0, &errMsg);
+  if (returnValue != SQLITE_OK)
+  {
+    cout << "Cannot create table: " << errMsg << endl;
     sqlite3_free(errMsg);
     return false;
   }
   return true;
 }
 
-// closing database function
 void closeDatabase()
 {
-  sqlite3_close(db);
-  db = nullptr;
+  if (db != nullptr)
+  {
+    sqlite3_close(db);
+    db = nullptr;
+  }
 }
-// saving a car into a database funtion
+
 bool saveCar(const Car &car)
 {
   sqlite3_stmt *stmt = nullptr;
-  int returnValue;
   const char *sql =
       "INSERT INTO Cars (car_id, registration_no, company, name, model, colour, condition, "
       "mileage, purchaseCost, sellingPrice, dateAdded, dateSold) "
       "VALUES (?,?,?,?,?,?,?,?,?,?,?,?);";
-  returnValue = sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr);
-  if (returnValue != SQLITE_OK)
+  if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK)
   {
     cout << sqlite3_errmsg(db) << endl;
     return false;
@@ -548,8 +610,8 @@ bool saveCar(const Car &car)
   sqlite3_bind_double(stmt, 10, car.sellingPrice);
   sqlite3_bind_text(stmt, 11, car.dateAdded.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_text(stmt, 12, car.dateSold.c_str(), -1, SQLITE_TRANSIENT);
-  returnValue = sqlite3_step(stmt);
-  bool ok = (returnValue == SQLITE_DONE);
+
+  bool ok = (sqlite3_step(stmt) == SQLITE_DONE);
   if (!ok)
   {
     cout << sqlite3_errmsg(db) << endl;
@@ -557,10 +619,10 @@ bool saveCar(const Car &car)
   sqlite3_finalize(stmt);
   return ok;
 }
+
 bool updateCarInDB(const Car &car)
 {
   sqlite3_stmt *stmt = nullptr;
-  int returnValue;
   const char *sql =
       "UPDATE Cars SET "
       "registration_no = ?, company = ?, name = ?, model = ?, colour = ?, "
@@ -568,8 +630,7 @@ bool updateCarInDB(const Car &car)
       "dateAdded = ?, dateSold = ? "
       "WHERE car_id = ?;";
 
-  returnValue = sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr);
-  if (returnValue != SQLITE_OK)
+  if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK)
   {
     cout << sqlite3_errmsg(db) << endl;
     return false;
@@ -586,12 +647,9 @@ bool updateCarInDB(const Car &car)
   sqlite3_bind_double(stmt, 9, car.sellingPrice);
   sqlite3_bind_text(stmt, 10, car.dateAdded.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_text(stmt, 11, car.dateSold.c_str(), -1, SQLITE_TRANSIENT);
-  
-  // car_id is now bound last (index 12) because it is at the end in the WHERE clause
   sqlite3_bind_int(stmt, 12, car.car_id);
 
-  returnValue = sqlite3_step(stmt);
-  bool ok = (returnValue == SQLITE_DONE);
+  bool ok = (sqlite3_step(stmt) == SQLITE_DONE);
   if (!ok)
   {
     cout << sqlite3_errmsg(db) << endl;
@@ -605,11 +663,9 @@ bool loadCar()
   carCount = 0;
   nextCarId = 1;
   sqlite3_stmt *stmt = nullptr;
-  int returnValue;
   const char *sql = "SELECT car_id, registration_no, company, name, model, colour, condition,"
                     "mileage, purchaseCost, sellingPrice, dateAdded, dateSold FROM Cars ORDER BY car_id";
-  returnValue = sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr);
-  if (returnValue != SQLITE_OK)
+  if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK)
   {
     cout << sqlite3_errmsg(db) << endl;
     return false;
@@ -628,24 +684,57 @@ bool loadCar()
     cars[carCount].sellingPrice = sqlite3_column_double(stmt, 9);
     cars[carCount].dateAdded = readText(stmt, 10);
     cars[carCount].dateSold = readText(stmt, 11);
-    if (cars[carCount].car_id >= nextCarId){
+    if (cars[carCount].car_id >= nextCarId)
+    {
       nextCarId = cars[carCount].car_id + 1;
     }
     carCount++;
   }
-  returnValue = sqlite3_step(stmt);
   sqlite3_finalize(stmt);
   return true;
 }
 
-//read the string text for retriving the string data from the database
+bool loadSale()
+{
+  TotalProfit = 0.0;
+  Sales_Count = 0;
+  nextSaleID = 1;
+  sqlite3_stmt *stmt = nullptr;
+  const char *sql = "SELECT sale_id, car_id, purchaseCost, sellingPrice, profit,"
+                    "dateSold, customer_name, phone_no FROM Sales ORDER BY sale_id";
+  if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK)
+  {
+    cout << sqlite3_errmsg(db) << endl;
+    return false;
+  }
+  while (sqlite3_step(stmt) == SQLITE_ROW && Sales_Count < MAX_SALES_RECORDS)
+  {
+    sale_record[Sales_Count].sale_id = sqlite3_column_int(stmt, 0);
+    sale_record[Sales_Count].car_id = sqlite3_column_int(stmt, 1);
+    sale_record[Sales_Count].purchaseCost = sqlite3_column_double(stmt, 2);
+    sale_record[Sales_Count].sellingPrice = sqlite3_column_double(stmt, 3);
+    sale_record[Sales_Count].profit = sqlite3_column_double(stmt, 4);
+    sale_record[Sales_Count].dateSold = readText(stmt, 5);
+    sale_record[Sales_Count].customer_name = readText(stmt, 6);
+    sale_record[Sales_Count].phone_no = readText(stmt, 7);
+    if (sale_record[Sales_Count].sale_id >= nextSaleID)
+    {
+      nextSaleID = sale_record[Sales_Count].sale_id + 1;
+    }
+    TotalProfit += sale_record[Sales_Count].profit;
+    Sales_Count++;
+  }
+  sqlite3_finalize(stmt);
+  return true;
+}
+
 string readText(sqlite3_stmt *stmt, int index)
 {
   const unsigned char *text = sqlite3_column_text(stmt, index);
-  return text ? (const char *)text : "";
+  return text ? reinterpret_cast<const char *>(text) : "";
 }
 
-//Searching for cars in memory.
+// ===================== Search & Update & Sales =====================
 
 bool matchCarSingle(const Car &car,
                     int id,
@@ -670,6 +759,23 @@ bool matchCarSingle(const Car &car,
   return true;
 }
 
+bool matchCar(int id,
+              const string &Registration,
+              const string &company,
+              const string &name,
+              int model,
+              const string &colour)
+{
+  for (int i = 0; i < carCount; i++)
+  {
+    if (matchCarSingle(cars[i], id, Registration, company, name, model, colour))
+    {
+      return true;
+    }
+  }
+  return false;
+}
+
 void displaySingleCar(const Car &car)
 {
   cout << fixed << setprecision(2);
@@ -687,11 +793,11 @@ void displaySingleCar(const Car &car)
   cout << "Status: " << (isSold(car) ? "Sold on " + car.dateSold : "In stock") << endl;
 }
 
-//Asking the details of car from user to search them in inventory.
 void Filter()
 {
   searchCar target;
   string line;
+
   cout << "\nLeave any field blank and press Enter to skip it.\n";
 
   cout << "Enter the car ID: ";
@@ -725,21 +831,201 @@ void Filter()
   cout << "Enter the colour of the car: ";
   getline(cin, line);
   target.colour = toUpperText(trimText(line));
- 
+
+  if (matchCar(target.id, target.Registration, target.company, target.name, target.model, target.colour))
+  {
+    int matches = 0;
+    for (int i = 0; i < carCount; i++)
+    {
+      if (matchCarSingle(cars[i], target.id, target.Registration, target.company, target.name, target.model, target.colour))
+      {
+        matches++;
+        cout << "Car found -> Car ID: " << cars[i].car_id << endl;
+        cout << "Do you want to see details of a found car? (y/n): ";
+        getline(cin, line);
+        line = toUpperText(trimText(line));
+        if (line == "Y" || line == "YES")
+          displaySingleCar(cars[i]);
+        cout << endl;
+      }
+    }
+  }
+  else
+  {
+    cout << "No matching car found.\n";
+  }
+}
+
+void updateCar()
+{
+  if (carCount == 0)
+  {
+    cout << "No cars in inventory to update.\n";
+    return;
+  }
+
+  int id = readWholeNumber("Enter the car ID:\n",
+                           "Car ID must be a valid positive number.\n", 1, 1000000000);
+
+  for (int i = 0; i < carCount; i++)
+  {
+    if (id == cars[i].car_id)
+    {
+      Car updated = cars[i];
+      cout << fixed << setprecision(2);
+
+      cout << "Old Registration Number: " << updated.registration_no << endl;
+      updated.registration_no = readRegistration(updated.car_id);
+
+      cout << "Old Company name: " << updated.company << endl;
+      updated.company = readRequiredText("Enter the updated company name:\n", "Company name cannot be empty.\n");
+
+      cout << "Old Car Name: " << updated.name << endl;
+      updated.name = readRequiredText("Enter the updated name of the car:\n", "Car name cannot be empty.\n");
+
+      cout << "Old Model of the car: " << updated.model << endl;
+      updated.model = readWholeNumber("Enter the updated model (year) of the car:\n",
+                                      "Model year must be a whole number from 1990 to 2027.\n", 1990, 2027);
+
+      cout << "Old Colour of the car: " << updated.colour << endl;
+      updated.colour = readRequiredText("Enter the updated colour of the car:\n", "Colour cannot be empty.\n");
+
+      cout << "Condition (Old one): " << updated.condition << endl;
+      updated.condition = readCondition();
+
+      if (updated.condition == "Used")
+      {
+        updated.mileage = readWholeNumber("Enter the mileage in km:\n",
+                                          "Mileage must be a whole number from 0 to 999999.\n", 0, 999999);
+      }
+      else
+      {
+        updated.mileage = 0;
+      }
+
+      cout << "Date Added (Old one): " << updated.dateAdded << endl;
+      updated.dateAdded = readDate("Enter today's date (Format: YYYY-MM-DD):\n(Updated one)\n");
+
+      cout << "Purchase Cost (Old one): " << updated.purchaseCost << endl;
+      updated.purchaseCost = readPrice("Enter the updated purchasing cost:\n",
+                                       "Cost must be a number above 0 and up to 100000000 (for example 3200000 or 3200000.50).\n");
+
+      cout << "Selling Price (Old one): " << updated.sellingPrice << endl;
+      updated.sellingPrice = readPrice("Enter the updated selling price:\n",
+                                       "Price must be a number above 0 and up to 1000000000 (for example 3600000 or 3600000.50).\n");
+
+      if (updateCarInDB(updated))
+      {
+        cars[i] = updated;
+        cout << "\nCar details updated successfully.\n";
+      }
+      else
+      {
+        cout << "\nFailed to update car details in the database.\n";
+      }
+      return;
+    }
+  }
+
+  cout << "No such car ID in database.\n";
+}
+
+void sellCar()
+{
+  if (Sales_Count >= MAX_SALES_RECORDS)
+  {
+    cout << "Sales records are full!\n";
+    return;
+  }
+
+  searchCar target;
+  string line;
+  cout << "Which car you want to sell? Please Enter details.";
+  cout << "\nLeave any field blank and press Enter to skip it.\n";
+
+  cout << "Enter the car ID: ";
+  getline(cin, line);
+  line = removeSpaces(line);
+  if (isWholeNumberInRange(line, 1, 1000000000))
+  {
+    target.id = stoi(line);
+  }
+
+  cout << "Enter the registration number: ";
+  getline(cin, line);
+  target.Registration = toUpperText(trimText(line));
+
+  cout << "Enter the company of the car: ";
+  getline(cin, line);
+  target.company = toUpperText(trimText(line));
+
+  cout << "Enter the name of car: ";
+  getline(cin, line);
+  target.name = toUpperText(trimText(line));
+
+  cout << "Enter the model of the car: ";
+  getline(cin, line);
+  line = removeSpaces(line);
+  if (isWholeNumberInRange(line, 1990, 2027))
+  {
+    target.model = stoi(line);
+  }
+
+  cout << "Enter the colour of the car: ";
+  getline(cin, line);
+  target.colour = toUpperText(trimText(line));
+
+  if (target.id == -1 && target.Registration.empty() && target.company.empty() &&
+      target.name.empty() && target.model == -1 && target.colour.empty())
+  {
+    cout << "Please enter at least one detail to find the car.\n";
+    Sleep(3000);
+    clearScreen();
+    return;
+  }
 
   int matches = 0;
   for (int i = 0; i < carCount; i++)
   {
-    if (matchCarSingle(cars[i], target.id, target.Registration, target.company, target.name, target.model, target.colour))
+    if (!isSold(cars[i]))
     {
-      matches++;
-      cout << "Car found -> Car ID: " << cars[i].car_id << endl;
-      cout << "Do you want to see details of a found car? (y/n): ";
-      getline(cin, line);
-      line = toUpperText(trimText(line));
-      if (line == "Y" || line == "YES")
-      displaySingleCar(cars[i]);
-      cout<<endl;
+      if (matchCarSingle(cars[i], target.id, target.Registration, target.company, target.name, target.model, target.colour))
+      {
+        matches++;
+        cout << "Car found -> Car ID: " << cars[i].car_id << endl;
+        cout << "Do you want to sell this car? (y/n): ";
+        getline(cin, line);
+        line = toUpperText(trimText(line));
+        if (line == "Y" || line == "YES")
+        {
+          Sale_Record newSaleRecord;
+          newSaleRecord.sale_id = nextSaleID;
+          newSaleRecord.car_id = cars[i].car_id;
+          newSaleRecord.purchaseCost = cars[i].purchaseCost;
+          newSaleRecord.sellingPrice = cars[i].sellingPrice;
+          newSaleRecord.profit = (cars[i].sellingPrice - cars[i].purchaseCost);
+          newSaleRecord.dateSold = readDate("Enter Sold Date (Format: YYYY-MM-DD):\n");
+          newSaleRecord.customer_name = readRequiredText("Enter the name of the Customer:\n", "Customer name cannot be empty.\n");
+          cout << "Enter Customer's Phone no: ";
+          getline(cin, newSaleRecord.phone_no);
+
+          if (saveSale(newSaleRecord))
+          {
+            cars[i].dateSold = newSaleRecord.dateSold;
+            sale_record[Sales_Count] = newSaleRecord;
+            Sales_Count++;
+            nextSaleID++;
+            TotalProfit += newSaleRecord.profit;
+            cout << "Car sold Successfully!" << endl;
+          }
+          else
+          {
+            cout << "Couldn't save the Sale!\n";
+          }
+          break;
+        }
+        cout << endl;
+      }
     }
   }
 
@@ -747,71 +1033,111 @@ void Filter()
   {
     cout << "No matching car found.\n";
   }
+  Sleep(3000);
+  clearScreen();
 }
 
-//Function for updating the details of cars.
-  void updateCar()
-  {  int id,i;
-    bool found=false;
-     cout<<"Enter the car id:";
-     cin>>id;
-     for(i=0;i<carCount;i++)
-     {
-       if(id==cars[i].car_id)
-       {
-        found=true;
-        cin.ignore();
-        cout << fixed << setprecision(2);
-        cout << "Old Registration Number: " << cars[i].registration_no << endl;
-        cars[i].registration_no=readRegistration(cars[i].car_id);
-        cout << "Old Company name: " << cars[i].company << endl;
-        cars[i].company = readRequiredText("Enter the updated company name:\n", "Company name cannot be empty.\n");
+void showTotalProfit()
+{
+  cout << fixed << setprecision(2);
+  cout << "Total Profit: Rs. " << TotalProfit << endl;
+}
 
-        cout << "Old Car Name: " << cars[i].name << endl;   
-        cars[i].name = readRequiredText("Enter the updated name of the car:\n", "Car name cannot be empty.\n");
-        
-        cout << "Old Model of the car: " << cars[i].model << endl;
-        cars[i].model=readWholeNumber("Enter the updated model (year) of the car:\n",
-                                 "Model year must be a whole number from 1990 to 2027.\n", 1990, 2027);
-
-        
-        cout << "Old Colour of the car: " << cars[i].colour << endl;
-        cars[i].colour = readRequiredText("Enter the updated colour of the car:\n", "Colour cannot be empty.\n");
-
-        cout << "Condition(Old one): " << cars[i].condition << endl;
-        cars[i].condition = readCondition();
-
-       if (cars[i].condition == "Used")
-       {
-        cars[i].mileage = readWholeNumber("Enter the mileage in km:\n",
-                                     "Mileage must be a whole number from 0 to 999999.\n", 0, 999999);
-             
-       }
-       else     
-       {
-         cars[i].mileage = 0;
-       }
-
-       cout << "Date Added(Old one): " << cars[i].dateAdded << endl;
-       cars[i].dateAdded = readDate("Enter today's date (Format: YYYY-MM-DD):\n(Updated one)\n");
-
-        cout << "Purchase Cost(Old one): " << cars[i].purchaseCost << endl;
-       cars[i].purchaseCost = readPrice("Enter the updated purchasing cost:\n",
-                                  "Cost must be a number above 0 and up to 100000000 (for example 3200000 or 3200000.50).\n");
-
-       cout << "Selling Price(Old one): " << cars[i].sellingPrice << endl;
-       cars[i].sellingPrice = readPrice("Enter the updated selling price:\n",
-                                  "Price must be a number above 0 and up to 1000000000 (for example 3600000 or 3600000.50).\n"); 
-       updateCarInDB(cars[i]);
-       cout<<"\nCar details updated successfully.\n";
-       loadCar();
-       break;                                           
-       }
-       
-     }
-     if(found==false)
-     {
-      cout<<"No such car id in database";
-     }
-    
+bool saveSale(const Sale_Record &sale)
+{
+  sqlite3_stmt *stmt = nullptr;
+  if (sqlite3_exec(db, "BEGIN;", 0, 0, nullptr) != SQLITE_OK)
+  {
+    cout << sqlite3_errmsg(db) << endl;
+    return false;
   }
+
+  const char *sql =
+      "INSERT INTO Sales (sale_id, car_id, "
+      "purchaseCost, sellingPrice, profit, dateSold, customer_name, phone_no) "
+      "VALUES (?,?,?,?,?,?,?,?);";
+
+  if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK)
+  {
+    cout << sqlite3_errmsg(db) << endl;
+    sqlite3_exec(db, "ROLLBACK;", 0, 0, nullptr);
+    return false;
+  }
+
+  sqlite3_bind_int(stmt, 1, sale.sale_id);
+  sqlite3_bind_int(stmt, 2, sale.car_id);
+  sqlite3_bind_double(stmt, 3, sale.purchaseCost);
+  sqlite3_bind_double(stmt, 4, sale.sellingPrice);
+  sqlite3_bind_double(stmt, 5, sale.profit);
+  sqlite3_bind_text(stmt, 6, sale.dateSold.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(stmt, 7, sale.customer_name.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(stmt, 8, sale.phone_no.c_str(), -1, SQLITE_TRANSIENT);
+
+  bool ok = (sqlite3_step(stmt) == SQLITE_DONE);
+  sqlite3_finalize(stmt);
+
+  if (!ok)
+  {
+    cout << sqlite3_errmsg(db) << endl;
+    sqlite3_exec(db, "ROLLBACK;", 0, 0, nullptr);
+    return false;
+  }
+
+  stmt = nullptr;
+  const char *sql2 = "UPDATE Cars SET dateSold = ? WHERE car_id = ?;";
+  if (sqlite3_prepare_v2(db, sql2, -1, &stmt, nullptr) != SQLITE_OK)
+  {
+    cout << sqlite3_errmsg(db) << endl;
+    sqlite3_exec(db, "ROLLBACK;", 0, 0, nullptr);
+    return false;
+  }
+
+  sqlite3_bind_text(stmt, 1, sale.dateSold.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_int(stmt, 2, sale.car_id);
+  ok = (sqlite3_step(stmt) == SQLITE_DONE);
+  sqlite3_finalize(stmt);
+
+  if (ok)
+  {
+    sqlite3_exec(db, "COMMIT;", 0, 0, nullptr);
+  }
+  else
+  {
+    cout << sqlite3_errmsg(db) << endl;
+    sqlite3_exec(db, "ROLLBACK;", 0, 0, nullptr);
+  }
+  return ok;
+}
+
+void generateReport(const Sale_Record sales[], int salesCount)
+{
+  if (salesCount == 0)
+  {
+    cout << "No Sales recorded! Please sell cars to generate report!\n";
+    return;
+  }
+
+  ofstream out("report.csv", ios::out);
+  if (!out.is_open())
+  {
+    cerr << "Could not Open the file!\n";
+    return;
+  }
+
+  out << fixed << setprecision(2);
+  out << "sale_id,car_id,purchaseCost,sellingPrice,profit,dateSold,customer_name,phone_no\n";
+  for (int i = 0; i < salesCount; i++)
+  {
+    out << sales[i].sale_id << ","
+        << sales[i].car_id << ","
+        << sales[i].purchaseCost << ","
+        << sales[i].sellingPrice << ","
+        << sales[i].profit << ","
+        << sales[i].dateSold << ","
+        << "\"" << sales[i].customer_name << "\","
+        << "\"" << sales[i].phone_no << "\"\n";
+  }
+
+  cout << "Report Generated Successfully!\n";
+  out.close();
+}
