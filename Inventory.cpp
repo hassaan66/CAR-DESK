@@ -61,7 +61,8 @@ int Sales_Count = 0;
 int nextSaleID = 1;
 Sale_Record sale_record[MAX_SALES_RECORDS];
 
-void mainMenu();
+string loginUser();
+void mainMenu(const string &role);
 void addCar();
 void displayStock();
 void Filter();
@@ -85,6 +86,7 @@ bool isSold(const Car &car);
 // Database functions
 bool openDatabase();
 void closeDatabase();
+bool authenticateUser(const string &username, const string &password, string &roleOut);
 bool saveCar(const Car &car);
 bool updateCarInDB(const Car &car);
 bool saveSale(const Sale_Record &sale);
@@ -147,73 +149,196 @@ int main()
     closeDatabase();
     return 1;
   }
-  mainMenu();
+
+  while (true)
+  {
+    string role = loginUser();
+    if (role.empty())
+    {
+      cout << "Exiting system...\n";
+      break;
+    }
+    mainMenu(role);
+  }
+
   closeDatabase();
   return 0;
 }
 
-void mainMenu()
+// ===================== Login Module =====================
+
+bool authenticateUser(const string &username, const string &password, string &roleOut)
 {
+  sqlite3_stmt *stmt = nullptr;
+  const char *sql = "SELECT role FROM Users WHERE username = ? AND password = ?;";
+
+  if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK)
+  {
+    cout << sqlite3_errmsg(db) << endl;
+    return false;
+  }
+
+  sqlite3_bind_text(stmt, 1, username.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(stmt, 2, password.c_str(), -1, SQLITE_TRANSIENT);
+
+  bool found = false;
+  if (sqlite3_step(stmt) == SQLITE_ROW)
+  {
+    roleOut = readText(stmt, 0);
+    found = true;
+  }
+
+  sqlite3_finalize(stmt);
+  return found;
+}
+
+string loginUser()
+{
+  const int MAX_ATTEMPTS = 3;
+  string username, password, role;
+
+  for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++)
+  {
+    clearScreen();
+    cout << "\n============= LOGIN =============\n";
+    cout << "Default Admin \n";
+    cout << "Default User \n";
+    cout << "=================================\n";
+    cout << "Attempt " << attempt << " of " << MAX_ATTEMPTS << "\n";
+
+    cout << "Enter Username (or type EXIT to quit): ";
+    getline(cin, username);
+    username = trimText(username);
+
+    if (toUpperText(username) == "EXIT")
+    {
+      return "";
+    }
+
+    cout << "Enter Password: ";
+    getline(cin, password);
+    password = trimText(password);
+
+    if (authenticateUser(username, password, role))
+    {
+      cout << "\nLogin successful! Welcome, " << username << " (" << role << ").\n";
+      Sleep(1500);
+      clearScreen();
+      return role;
+    }
+
+    cout << "\nInvalid username or password!\n";
+    Sleep(1500);
+  }
+
+  cout << "\nToo many failed login attempts.\n";
+  Sleep(2000);
+  return "";
+}
+
+// ===================== Main Menu (Role-Based) =====================
+
+void mainMenu(const string &role)
+{
+  bool isAdmin = (role == "Admin");
   string choice;
+
   do
   {
-    cout << "\n=============MAIN MENU=============\n";
-    cout << "1) Add Car\n"
-         << "2) View Stock\n"
-         << "3) Filter and Search\n"
-         << "4) Update Car details\n"
-         << "5) Sell Car\n"
-         << "6) Total Profit\n"
-         << "7) Generate Report\n"
-         << "8) Exit\n";
-    cout << "===================================\n";
-    cout << "Enter your Choice(1-8): ";
-    getline(cin, choice);
-    choice.erase(remove(choice.begin(), choice.end(), ' '), choice.end());
-
-    if (choice == "1")
+    cout << "\n============= MAIN MENU (" << toUpperText(role) << ") =============\n";
+    if (isAdmin)
     {
-      addCar();
-      if (carCount > 0 && !saveCar(cars[carCount - 1]))
-      {
-        cout << "Could not save the car.\n";
-        carCount--;
-      }
-    }
-    else if (choice == "2")
-    {
-      displayStock();
-    }
-    else if (choice == "3")
-    {
-      Filter();
-    }
-    else if (choice == "4")
-    {
-      updateCar();
-    }
-    else if (choice == "5")
-    {
-      sellCar();
-    }
-    else if (choice == "6")
-    {
-      showTotalProfit();
-    }
-    else if (choice == "7")
-    {
-      generateReport(sale_record, Sales_Count);
-    }
-    else if (choice == "8")
-    {
-      cout << "Goodbye!\n";
-      break;
+      cout << "1) Add Car\n"
+           << "2) View Stock\n"
+           << "3) Filter and Search\n"
+           << "4) Update Car details\n"
+           << "5) Sell Car\n"
+           << "6) Total Profit\n"
+           << "7) Generate Report\n"
+           << "8) Logout\n";
+      cout << "===============================================\n";
+      cout << "Enter your Choice (1-8): ";
     }
     else
     {
-      cout << "Wrong Choice! Try Again...\n";
+      cout << "1) View Stock\n"
+           << "2) Filter and Search\n"
+           << "3) Logout\n";
+      cout << "==============================================\n";
+      cout << "Enter your Choice (1-3): ";
     }
-  } while (choice != "8");
+
+    getline(cin, choice);
+    choice = removeSpaces(choice);
+
+    if (isAdmin)
+    {
+      if (choice == "1")
+      {
+        addCar();
+        if (carCount > 0 && !saveCar(cars[carCount - 1]))
+        {
+          cout << "Could not save the car.\n";
+          carCount--;
+        }
+      }
+      else if (choice == "2")
+      {
+        displayStock();
+      }
+      else if (choice == "3")
+      {
+        Filter();
+      }
+      else if (choice == "4")
+      {
+        updateCar();
+      }
+      else if (choice == "5")
+      {
+        sellCar();
+      }
+      else if (choice == "6")
+      {
+        showTotalProfit();
+      }
+      else if (choice == "7")
+      {
+        generateReport(sale_record, Sales_Count);
+      }
+      else if (choice == "8")
+      {
+        cout << "Logging out...\n";
+        Sleep(1000);
+        break;
+      }
+      else
+      {
+        cout << "Wrong Choice! Try Again...\n";
+      }
+    }
+    else
+    {
+      if (choice == "1")
+      {
+        displayStock();
+      }
+      else if (choice == "2")
+      {
+        Filter();
+      }
+      else if (choice == "3")
+      {
+        cout << "Logging out...\n";
+        Sleep(1000);
+        break;
+      }
+      else
+      {
+        cout << "Wrong Choice! Try Again...\n";
+      }
+    }
+  } while (true);
 }
 
 void addCar()
@@ -247,8 +372,17 @@ void addCar()
   newCar.dateAdded = readDate("Enter today's date (Format: YYYY-MM-DD):\n");
   newCar.purchaseCost = readPrice("Enter the purchasing cost:\n",
                                   "Cost must be a number above 0 and up to 100000000 (for example 3200000 or 3200000.50).\n");
-  newCar.sellingPrice = readPrice("Enter the selling price:\n",
-                                  "Price must be a number above 0 and up to 1000000000 (for example 3600000 or 3600000.50).\n");
+
+  while (true)
+  {
+    newCar.sellingPrice = readPrice("Enter the selling price:\n",
+                                    "Price must be a number above 0 and up to 1000000000 (for example 3600000 or 3600000.50).\n");
+    if (newCar.sellingPrice >= newCar.purchaseCost)
+    {
+      break;
+    }
+    cout << "Selling price cannot be lower than purchase cost (" << newCar.purchaseCost << ").\n";
+  }
 
   newCar.car_id = nextCarId;
   nextCarId++;
@@ -559,20 +693,33 @@ bool openDatabase()
                      "FOREIGN KEY (car_id) REFERENCES Cars(car_id)"
                      ");";
 
+  string sqlQuery3 = "CREATE TABLE IF NOT EXISTS Users("
+                     "user_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                     "username TEXT NOT NULL UNIQUE, "
+                     "password TEXT NOT NULL, "
+                     "role TEXT NOT NULL CHECK(role IN ('Admin', 'User'))"
+                     ");";
+
+  string seedUsers = "INSERT OR IGNORE INTO Users (username, password, role) VALUES "
+                     "('admin', 'admin123', 'Admin'), "
+                     "('user', 'user123', 'User');";
+
   char *errMsg = nullptr;
-  returnValue = sqlite3_exec(db, sqlQuery1.c_str(), 0, 0, &errMsg);
-  if (returnValue != SQLITE_OK)
+  const char *setupQueries[] = {
+      sqlQuery1.c_str(),
+      sqlQuery2.c_str(),
+      sqlQuery3.c_str(),
+      seedUsers.c_str()};
+
+  for (const char *q : setupQueries)
   {
-    cout << "Cannot create table: " << errMsg << endl;
-    sqlite3_free(errMsg);
-    return false;
-  }
-  returnValue = sqlite3_exec(db, sqlQuery2.c_str(), 0, 0, &errMsg);
-  if (returnValue != SQLITE_OK)
-  {
-    cout << "Cannot create table: " << errMsg << endl;
-    sqlite3_free(errMsg);
-    return false;
+    returnValue = sqlite3_exec(db, q, 0, 0, &errMsg);
+    if (returnValue != SQLITE_OK)
+    {
+      cout << "Database setup error: " << errMsg << endl;
+      sqlite3_free(errMsg);
+      return false;
+    }
   }
   return true;
 }
@@ -911,8 +1058,16 @@ void updateCar()
                                        "Cost must be a number above 0 and up to 100000000 (for example 3200000 or 3200000.50).\n");
 
       cout << "Selling Price (Old one): " << updated.sellingPrice << endl;
-      updated.sellingPrice = readPrice("Enter the updated selling price:\n",
-                                       "Price must be a number above 0 and up to 1000000000 (for example 3600000 or 3600000.50).\n");
+      while (true)
+      {
+        updated.sellingPrice = readPrice("Enter the updated selling price:\n",
+                                         "Price must be a number above 0 and up to 1000000000 (for example 3600000 or 3600000.50).\n");
+        if (updated.sellingPrice >= updated.purchaseCost)
+        {
+          break;
+        }
+        cout << "Selling price cannot be lower than purchase cost (" << updated.purchaseCost << ").\n";
+      }
 
       if (updateCarInDB(updated))
       {
