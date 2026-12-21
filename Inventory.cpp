@@ -753,7 +753,6 @@ string readText(sqlite3_stmt *stmt, int index)
   const unsigned char *text = sqlite3_column_text(stmt, index);
   return text ? (const char *)text : "";
 }
-
 // Searching for cars in memory.
 
 bool matchCarSingle(const Car &car,
