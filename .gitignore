@@ -1,7 +1,6 @@
 # This file is used to ignore files which are generated
-# ----------------------------------------------------------------------------
-
-*~
+# --------------------------------------------------
+*_
 *.autosave
 *.a
 *.core
@@ -16,7 +15,7 @@
 *_resource.rc
 *.qm
 .#*
-*.*#
+*.#*
 core
 !core/
 tags
@@ -34,7 +33,7 @@ Thumbs.db
 *.rc
 /.qmake.cache
 /.qmake.stash
-**/.qmlls.ini
+**/*.qmlls.ini
 
 # qtcreator generated files
 *.pro.user*
@@ -45,7 +44,7 @@ CMakeLists.txt.user*
 *.flc
 
 # Vim temporary files
-.*.swp
+*.swp
 
 # Visual Studio generated files
 *.ib_pdb_index
@@ -54,8 +53,8 @@ CMakeLists.txt.user*
 *.pdb
 *.sln
 *.suo
-*.vcproj
-*vcproj.*.*.user
+*.vcxproj
+*vcxproj.*.*.user
 *.ncb
 *.sdf
 *.opensdf
