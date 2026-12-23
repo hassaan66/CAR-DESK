@@ -50,4 +50,44 @@ CAR-DESK/
 ├── mainwindow.ui          # Qt Designer UI layout
 ├── .gitignore
 └── README.md
-Getting Started (Build
+```
+
+
+## Download & Run (Windows)
+
+The easiest way to run **CAR-DESK** is from the standalone release package:
+
+1. Go to the [Releases](https://github.com/hassaan66/CAR-DESK/releases) page and download the latest `CAR-DESK-Release.zip`.
+2. Extract the zip file to any folder.
+3. Make sure `data/showroom.db` is inside the extracted folder.
+4. Run `cardeskGUI.exe`.
+
+## Build from Source (Developers)
+
+1. Clone the repository:
+   ```bash
+   git clone [https://github.com/hassaan66/CAR-DESK.git](https://github.com/hassaan66/CAR-DESK.git)
+   ```
+2. Open cardeskGUI.pro in Qt Creator and select your MinGW 64-bit kit.
+3. Switch the build mode to Release and run Build → Rebuild All.
+4. Ensure data/showroom.db is placed in a data/ folder next to the compiled cardeskGUI.exe
+
+Limitations & Future Improvements
+Current Limitations: Fixed-capacity static arrays (MAX_CARS = 5000) and plaintext credential storage in the local Users table.
+
+Planned Upgrades: Migrating to std::vector containers, adding salted SHA-256 password hashing with admin account management, and generating printable customer receipts and monthly sales charts in Q
+
+
+Course & ContributorsProgram: BS Computer Science (BSCS) — 1st Semester
+Course: Fundamentals of Computer Programming (FOCP)
+Instructor: Associate Prof. Dr. Shah Khalid
+Submission Date: 18th December 2026
+Team Members
+Adil Mudassar (@adil452x)   
+Hassaan Shafqat (@hassaan66)   
+Muhammad Taha
+
+
+
+
+
