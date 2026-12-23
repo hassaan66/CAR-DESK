@@ -15,7 +15,8 @@
 #include <QLocale>
 #include <QStringList>
 #include <QStyle>
-
+struct sqlite3;
+extern sqlite3 *db;
 namespace {
 
 QString resolveDatabasePath() {
@@ -213,11 +214,15 @@ MainWindow::MainWindow(const QString &username, const QString &role, QWidget *pa
     applyRolePermissions();
 
     std::string dbError;
-    std::string dbPath = resolveDatabasePath().toStdString();
-    if (!openDatabase(dbPath, &dbError)) {
-        QMessageBox::critical(this, "Database Error",
-                              QString("Could not open database:\n%1").arg(QString::fromStdString(dbError)));
-    } else if (!loadCar(&dbError) || !loadSale(&dbError)) {
+    if (!db) {
+        std::string dbPath = resolveDatabasePath().toStdString();
+        if (!openDatabase(dbPath, &dbError)) {
+            QMessageBox::critical(this, "Database Error",
+                                  QString("Could not open database:\n%1").arg(QString::fromStdString(dbError)));
+        }
+    }
+
+    if (db && (!loadCar(&dbError) || !loadSale(&dbError))) {
         QMessageBox::critical(this, "Load Error",
                               QString("Could not load database records:\n%1").arg(QString::fromStdString(dbError)));
     }
@@ -229,7 +234,7 @@ MainWindow::MainWindow(const QString &username, const QString &role, QWidget *pa
 
 MainWindow::~MainWindow()
 {
-    closeDatabase();
+    // Database connection lifetime is owned by main() so logging out does not close it.
 }
 
 void MainWindow::applyModernTheme()

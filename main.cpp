@@ -74,6 +74,8 @@ bool promptLogin(QString &userOut, QString &roleOut, QWidget *parent = nullptr) 
             userOut = QString::fromStdString(u);
             roleOut = QString::fromStdString(role);
             dlg.accept();
+        } else if (!err.empty()) {
+            QMessageBox::critical(&dlg, "Database Error", QString::fromStdString(err));
         } else {
             QMessageBox::warning(&dlg, "Login Failed", "Invalid username or password.");
         }
